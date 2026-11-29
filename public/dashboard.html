@@ -5028,7 +5028,11 @@ window.payloopOnLangChange = function (lang) {
         // facture perdrait sa saisie. On ne recharge donc tout seul que si
         // rien n'est en cours, et sinon on propose un bouton.
         // ------------------------------------------------------------------
-        if ('serviceWorker' in navigator) {
+        // Dans l'application Android, les pages sont déjà embarquées dans
+        // l'APK : il n'y a rien à mettre en cache, et le Service Worker
+        // proposerait des « mises à jour » de fichiers qui ne changent qu'avec
+        // une nouvelle version de l'application. On ne l'active que sur le web.
+        if ('serviceWorker' in navigator && !window.Capacitor) {
             let saisieEnCours = false;
             let rechargementLance = false;
 

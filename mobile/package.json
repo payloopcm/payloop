@@ -1,0 +1,18 @@
+{
+  "name": "payloop-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Empaquetage Android de PayLoop. Les pages web du dossier ../public sont embarquées dans l'APK : l'application s'ouvre et fonctionne sans réseau dès le premier lancement.",
+  "scripts": {
+    "www": "node scripts/assembler-www.js",
+    "sync": "npm run www && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3"
+  }
+}

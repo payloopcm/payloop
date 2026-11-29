@@ -1,0 +1,8 @@
+# Dépendances et sorties de compilation : tout est reconstruit par le workflow.
+node_modules/
+
+# Pages embarquées, assemblées depuis ../public à chaque compilation.
+www/
+
+# Projet Android, régénéré à chaque compilation par « npx cap add android ».
+android/
