@@ -65,7 +65,7 @@
 // liste du précache : un utilisateur qui clique sur son lien d'activation sans
 // réseau verra la page, qui lui dira que le serveur est injoignable, plutôt
 // qu'une erreur de navigateur.
-const CACHE_NAME = 'payloop-shell-v28';
+const CACHE_NAME = 'payloop-shell-v29';
 
 // Fichiers indispensables pour que l'appli s'affiche même sans réseau.
 const PRECACHE_URLS = [
@@ -74,6 +74,16 @@ const PRECACHE_URLS = [
   '/activer.html',
   '/manifest.json',
   '/offline-store.js',
+  // Bibliothèques hébergées localement. Sans elles en cache, le tableau de
+  // bord s'ouvrait hors connexion sans aucun style : le Service Worker ignore
+  // tout ce qui ne vient pas du domaine, et elles arrivaient de CDN.
+  //
+  // xlsx et jspdf ne sont pas ici : ils pèsent 1,2 Mo à eux deux, ne servent
+  // qu'aux exports, et la règle « cache d'abord » plus bas les conservera dès
+  // le premier export — maintenant qu'ils sont servis par le domaine.
+  '/vendor/tailwind.css',
+  '/vendor/lucide.js',
+  '/vendor/chart.umd.js',
   '/images/logo.png',
   '/images/logo-ht.png',
   '/images/logo st.png',
