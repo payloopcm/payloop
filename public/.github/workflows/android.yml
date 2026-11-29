@@ -1,0 +1,100 @@
+name: Application Android
+
+# Compile l'APK de PayLoop à chaque modification des pages ou de
+# l'empaquetage, et le met à télécharger dans l'onglet Actions. Aucun outil à
+# installer sur ton poste : c'est le serveur de GitHub qui compile.
+#
+# L'APK produit est signé avec la clé de débogage d'Android. C'est ce qu'il
+# faut pour un pilote : il s'installe directement sur un téléphone, sans
+# compte développeur ni validation du Play Store. Pour une publication sur le
+# Play Store, il faudra une clé de signature à toi — c'est une autre étape.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'mobile/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Préparer Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # Capacitor 8 compile avec Java 21. Le laisser choisir tout seul donne
+      # des échecs de compilation difficiles à lire.
+      - name: Préparer Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Installer les dépendances
+        working-directory: mobile
+        run: npm ci
+
+      - name: Assembler les pages embarquées
+        working-directory: mobile
+        run: npm run www
+
+      # Le projet Android est régénéré à chaque compilation plutôt que
+      # conservé dans le dépôt : une centaine de fichiers natifs versionnés
+      # finiraient par diverger de la configuration sans que personne s'en
+      # aperçoive.
+      - name: Générer le projet Android
+        working-directory: mobile
+        run: npx cap add android
+
+      - name: Icônes et écran de démarrage
+        working-directory: mobile
+        run: npx capacitor-assets generate --android
+
+      - name: Copier les pages dans le projet
+        working-directory: mobile
+        run: npx cap copy android
+
+      # Android refuse d'installer une mise à jour dont le numéro de version
+      # n'augmente pas. Sans cette étape, le deuxième APK envoyé à Autorent
+      # ne pourrait pas remplacer le premier.
+      - name: Numéroter la version
+        working-directory: mobile/android/app
+        run: |
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" build.gradle
+          grep -E "versionCode|versionName" build.gradle
+          # Si Capacitor change un jour son gabarit, les substitutions ci-dessus
+          # ne trouveraient plus rien et l'APK repartirait en version 1 — donc
+          # impossible à installer par-dessus le précédent, sans aucun message.
+          # On préfère arrêter la compilation ici.
+          grep -q "versionCode ${{ github.run_number }}" build.gradle \
+            || { echo "::error::Numéro de version non appliqué"; exit 1; }
+
+      - name: Compiler l'APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Renommer le fichier
+        run: |
+          mkdir -p sortie
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk \
+             "sortie/payloop-1.0.${{ github.run_number }}.apk"
+          ls -lh sortie
+
+      - name: Mettre l'APK à télécharger
+        uses: actions/upload-artifact@v4
+        with:
+          name: payloop-apk
+          path: sortie/*.apk
+          retention-days: 60
