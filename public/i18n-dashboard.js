@@ -50,6 +50,19 @@ window.PAYLOOP_I18N = {
 
     // Textes partagés entre plusieurs sections
     'dash.sync_pending_title': 'En attente de synchronisation',
+    'dash.sync.panel_title': "Saisies en attente d'envoi",
+    'dash.sync.panel_empty': 'Tout est synchronisé.',
+    'dash.sync.waiting': 'En attente du réseau',
+    'dash.sync.retry': 'Réessayer',
+    'dash.sync.discard': 'Abandonner',
+    'dash.sync.discard_confirm': "Abandonner cette saisie ? Elle ne sera jamais envoyée au serveur.",
+    'dash.sync.close': 'Fermer',
+    'dash.sync.failed_badge': '{0} en échec',
+    'dash.sync.session_expiree': 'Session expirée : reconnecte-toi pour envoyer les saisies en attente. Rien n\'est perdu.',
+    'dash.sync.act_createInvoice': 'Facture créée hors ligne',
+    'dash.sync.act_changeStatus': 'Statut modifié hors ligne',
+    'dash.sync.act_createPayment': 'Encaissement saisi hors ligne',
+    'dash.pay.notif_offline_created': 'Pas de connexion : encaissement enregistré, il sera envoyé au retour du réseau',
     'dash.action.cancel': 'Annuler',
     'dash.generic.delete_error': 'Erreur lors de la suppression',
 
@@ -520,6 +533,19 @@ window.PAYLOOP_I18N = {
 
     // Shared across sections
     'dash.sync_pending_title': 'Waiting to sync',
+    'dash.sync.panel_title': 'Entries waiting to be sent',
+    'dash.sync.panel_empty': 'Everything is synced.',
+    'dash.sync.waiting': 'Waiting for network',
+    'dash.sync.retry': 'Retry',
+    'dash.sync.discard': 'Discard',
+    'dash.sync.discard_confirm': 'Discard this entry? It will never be sent to the server.',
+    'dash.sync.close': 'Close',
+    'dash.sync.failed_badge': '{0} failed',
+    'dash.sync.session_expiree': 'Session expired: sign in again to send pending entries. Nothing is lost.',
+    'dash.sync.act_createInvoice': 'Invoice created offline',
+    'dash.sync.act_changeStatus': 'Status changed offline',
+    'dash.sync.act_createPayment': 'Payment recorded offline',
+    'dash.pay.notif_offline_created': 'No connection: payment saved, it will be sent once back online',
     'dash.action.cancel': 'Cancel',
     'dash.generic.delete_error': 'Error while deleting',
 

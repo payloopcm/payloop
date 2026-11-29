@@ -134,6 +134,136 @@ async function getOfflineQueueCount() {
     }
 }
 
+// Marque une action comme ayant échoué, au lieu de la retirer.
+//
+// Une action retirée de la file sans avoir été envoyée, c'est une saisie faite
+// pendant une coupure qui disparaît sans que personne ne le sache. On garde
+// donc la ligne, avec la raison et le nombre de tentatives : l'utilisateur la
+// voit dans le panneau de synchronisation, et c'est lui qui décide de la
+// réessayer ou de l'abandonner.
+async function markOfflineQueueItemFailed(queueId, erreur) {
+    try {
+        const db = await openOfflineDB();
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(OFFLINE_QUEUE_STORE_NAME, 'readwrite');
+            const store = tx.objectStore(OFFLINE_QUEUE_STORE_NAME);
+            const req = store.get(queueId);
+            req.onsuccess = () => {
+                const item = req.result;
+                if (!item) return; // déjà retirée entre-temps
+                item.tentatives = (item.tentatives || 0) + 1;
+                item.erreur = {
+                    message: (erreur && erreur.message) || 'Erreur inconnue',
+                    statut: (erreur && erreur.statut) || null,
+                    le: new Date().toISOString()
+                };
+                store.put(item);
+            };
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+        });
+    } catch (err) {
+        console.error("Impossible de marquer l'action en échec :", err);
+    }
+}
+
+// Compte les tentatives d'envoi d'une action, et renvoie le total.
+//
+// Sert à distinguer deux situations que l'utilisateur vit différemment : le
+// réseau absent, normal ici, qu'on réessaie indéfiniment sans rien signaler ;
+// et le serveur qui répond mal à chaque fois, où il faut finir par prévenir
+// plutôt que de boucler en silence.
+async function bumpOfflineQueueAttempts(queueId) {
+    try {
+        const db = await openOfflineDB();
+        return await new Promise((resolve, reject) => {
+            let total = 0;
+            const tx = db.transaction(OFFLINE_QUEUE_STORE_NAME, 'readwrite');
+            const store = tx.objectStore(OFFLINE_QUEUE_STORE_NAME);
+            const req = store.get(queueId);
+            req.onsuccess = () => {
+                const item = req.result;
+                if (!item) return;
+                item.tentatives = (item.tentatives || 0) + 1;
+                total = item.tentatives;
+                store.put(item);
+            };
+            tx.oncomplete = () => resolve(total);
+            tx.onerror = () => reject(tx.error);
+        });
+    } catch (err) {
+        console.error("Impossible de compter les tentatives :", err);
+        return 0;
+    }
+}
+
+// Remet une action en échec dans le circuit normal (bouton « Réessayer »).
+async function clearOfflineQueueItemError(queueId) {
+    try {
+        const db = await openOfflineDB();
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(OFFLINE_QUEUE_STORE_NAME, 'readwrite');
+            const store = tx.objectStore(OFFLINE_QUEUE_STORE_NAME);
+            const req = store.get(queueId);
+            req.onsuccess = () => {
+                const item = req.result;
+                if (!item) return;
+                delete item.erreur;
+                store.put(item);
+            };
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+        });
+    } catch (err) {
+        console.error("Impossible de réarmer l'action :", err);
+    }
+}
+
+// Quand une facture créée hors-ligne reçoit enfin son identifiant serveur, les
+// actions encore en file qui la désignaient par son identifiant temporaire
+// doivent suivre. Sans cela, un encaissement saisi pendant la coupure partirait
+// vers une facture inexistante et serait rejeté — alors que l'argent, lui, est
+// bien rentré.
+async function remapQueuedInvoiceId(tempId, realId) {
+    try {
+        const db = await openOfflineDB();
+        const queue = await getOfflineQueue();
+        const aCorriger = queue.filter(
+            (i) => i.action && (i.action.invoiceId === tempId || i.action.invoiceRef === tempId)
+        );
+        if (aCorriger.length === 0) return;
+
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(OFFLINE_QUEUE_STORE_NAME, 'readwrite');
+            const store = tx.objectStore(OFFLINE_QUEUE_STORE_NAME);
+            for (const item of aCorriger) {
+                if (item.action.invoiceId === tempId) item.action.invoiceId = realId;
+                if (item.action.invoiceRef === tempId) {
+                    item.action.invoiceRef = realId;
+                    if (item.action.payload) item.action.payload.invoice_id = realId;
+                }
+                store.put(item);
+            }
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+        });
+    } catch (err) {
+        console.error("Impossible de réaffecter les actions à la facture envoyée :", err);
+    }
+}
+
+// Répartition de la file : ce qui attend simplement le réseau, et ce qui a été
+// refusé par le serveur. Les deux ne se présentent pas de la même façon à
+// l'utilisateur — le premier se résout tout seul, le second non.
+async function getOfflineQueueStats() {
+    const queue = await getOfflineQueue();
+    return {
+        total: queue.length,
+        enAttente: queue.filter((i) => !i.erreur).length,
+        enEchec: queue.filter((i) => i.erreur).length
+    };
+}
+
 // Retire toute action encore en attente qui concerne une facture créée hors-ligne
 // (utilisé quand l'utilisateur supprime une facture avant qu'elle ait été envoyée au serveur).
 async function removeQueuedActionsForTempId(tempId) {
