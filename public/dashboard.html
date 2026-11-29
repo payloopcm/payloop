@@ -1172,7 +1172,7 @@
                 <i data-lucide="x"></i>
             </button>
         </div>
-        <form id="invoice-form" onsubmit="saveInvoice(event)">
+        <form id="invoice-form" onsubmit="saveInvoice(event, 'envoyee')">
             <div class="space-y-4">
                 <div class="grid grid-cols-2 gap-4">
                     <div>
@@ -1219,11 +1219,23 @@
                     </div>
                 </div>
             </div>
+            <!--
+                Deux issues au lieu d'une. « Émettre » est l'action principale :
+                au comptoir, la facture est due au moment du service, et la
+                faire passer par un brouillon ajoutait un geste à chaque vente.
+                Le brouillon reste disponible pour une facture préparée à
+                l'avance.
+            -->
             <div class="mt-6 flex space-x-3">
-                <button type="submit" class="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700" data-i18n="dash.inv.submit_create">
-                    Créer facture
+                <button type="submit" class="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700" data-i18n="dash.inv.submit_issue">
+                    Émettre la facture
                 </button>
-                <button type="button" onclick="closeInvoiceModal()" class="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400" data-i18n="dash.action.cancel">
+                <button type="button" onclick="saveInvoice(event, 'brouillon')" class="flex-1 bg-white border border-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-50" data-i18n="dash.inv.submit_draft">
+                    Enregistrer en brouillon
+                </button>
+            </div>
+            <div class="mt-2">
+                <button type="button" onclick="closeInvoiceModal()" class="w-full text-gray-500 py-1 text-sm hover:text-gray-700" data-i18n="dash.action.cancel">
                     Annuler
                 </button>
             </div>
@@ -1407,6 +1419,24 @@ if (!getToken() && !window.location.pathname.includes('login')) {
 }
 
 // Fonction générique pour appeler l'API payloop-api (avec le token de connexion)
+/**
+ * Erreur renvoyée par le serveur, porteuse de son code HTTP.
+ *
+ * C'est ce code qui permet à la synchronisation hors-ligne de distinguer un
+ * refus définitif (400 : la facture référence un client supprimé, rien ne
+ * changera en réessayant) d'une panne passagère (502 : il faut réessayer) ou
+ * d'une session expirée (401). Sans lui, les trois cas se ressemblaient, et
+ * l'action était retirée de la file dans tous les cas.
+ */
+class ErreurApi extends Error {
+    constructor(message, statut, corps) {
+        super(message);
+        this.name = 'ErreurApi';
+        this.statut = statut;
+        this.corps = corps || null;
+    }
+}
+
 async function apiRequest(path, options = {}) {
     const token = getToken();
     const res = await fetch(`${API_URL}${path}`, {
@@ -1419,6 +1449,13 @@ async function apiRequest(path, options = {}) {
     });
 
     if (res.status === 401 || res.status === 403) {
+        // La synchronisation hors-ligne appelle avec sansRedirection. Déconnecter
+        // l'utilisateur au milieu d'un envoi ferait quitter la page, et le
+        // panneau qui lui montre ses saisies en attente partirait avec elle,
+        // juste au moment où il a besoin de les voir.
+        if (options.sansRedirection) {
+            throw new ErreurApi('Session expirée', res.status);
+        }
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         window.location.href = '/login.html';
@@ -1428,7 +1465,7 @@ async function apiRequest(path, options = {}) {
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-        throw new Error(data.error || 'Erreur de communication avec le serveur');
+        throw new ErreurApi(data.error || 'Erreur de communication avec le serveur', res.status, data);
     }
 
     return data;
@@ -1528,11 +1565,43 @@ class PayloopApp {
     // Étape 3 du mode hors-ligne : on relance l'envoi des actions restées en attente
     // (au cas où il en resterait d'avant), et on réagit aux changements de connexion
     // pour resynchroniser automatiquement dès que le réseau revient.
+    // Série de numérotation : à faire tôt, et à refaire au retour du réseau.
+    // C'est elle qui permet à cet appareil d'attribuer un numéro définitif
+    // pendant une coupure, au lieu de laisser le client repartir avec un
+    // document sans numéro.
+    this.enregistrerAppareil();
+
     await this.updateConnectionBadge();
-    window.addEventListener('online', () => this.syncOfflineQueue());
+    window.addEventListener('online', () => { this.enregistrerAppareil(); this.syncOfflineQueue(); });
     window.addEventListener('offline', () => this.updateConnectionBadge());
     this.syncOfflineQueue();
 }
+
+    /**
+     * Déclare cet appareil au serveur et récupère sa série.
+     *
+     * Non bloquant : sans réseau, l'appareil garde la série qu'il connaît déjà.
+     * S'il n'en a jamais eu, il ne pourra pas numéroter hors connexion — c'est
+     * dit à l'utilisateur au moment où il crée une facture, pas avant.
+     */
+    async enregistrerAppareil() {
+        const jeton = jetonAppareil();
+        if (!jeton || !navigator.onLine) return;
+
+        try {
+            const r = await apiRequest('/appareils', {
+                method: 'POST',
+                sansRedirection: true,
+                body: JSON.stringify({ jeton, libelle: navigator.userAgent.slice(0, 80) })
+            });
+            if (r && r.code) {
+                aligneCompteurAppareil(r.code, r.annee, r.dernier_numero);
+            }
+        } catch (error) {
+            // Réseau ou session : sans importance ici, on réessaiera au
+            // prochain retour de connexion.
+        }
+    }
 
     // "Mon profil" : récupère le profil (nom, photo) et met à jour la barre du haut
     // "Mes paramètres" : récupère les réglages (TVA, nom d'entreprise, seuil de stock)
@@ -1857,7 +1926,12 @@ class PayloopApp {
         const payload = {
             client_id: parseInt(invoiceData.clientId),
             items,
-            date_echeance: invoiceData.dueDate || null
+            date_echeance: invoiceData.dueDate || null,
+            // Émise directement, ou gardée en brouillon. Au comptoir, la
+            // facture est due au moment du service : lui faire traverser un
+            // brouillon ajoutait un geste à chaque vente.
+            statut: invoiceData.statut === 'envoyee' ? 'envoyee' : 'brouillon',
+            serie: serieAppareil() || undefined
         };
 
         let result;
@@ -1876,8 +1950,23 @@ class PayloopApp {
         }
 
         const apiInvoice = result.invoice;
-        const subtotal = parseFloat(apiInvoice.total);
-        const tax = subtotal * (this.data.settings.taxRate / 100);
+
+        // Le compteur local suit la numérotation faite en ligne : sans cela, la
+        // prochaine facture créée pendant une coupure réutiliserait un numéro
+        // déjà attribué, et serait refusée à la synchronisation.
+        if (apiInvoice.serie && apiInvoice.numero_sequence) {
+            aligneCompteurAppareil(
+                apiInvoice.serie,
+                new Date(apiInvoice.date_emission || Date.now()).getFullYear(),
+                apiInvoice.numero_sequence
+            );
+        }
+
+        const subtotal = parseFloat(apiInvoice.montant_ht ?? apiInvoice.total);
+        const total = apiInvoice.montant_ttc !== undefined && apiInvoice.montant_ttc !== null
+            ? parseFloat(apiInvoice.montant_ttc)
+            : subtotal;
+        const tax = total - subtotal;
 
         const invoice = {
             id: apiInvoice.id,
@@ -1892,7 +1981,12 @@ class PayloopApp {
             })),
             subtotal,
             tax,
-            total: subtotal + tax,
+            total,
+            solde: total,
+            montantRegle: 0,
+            situation: 'non_reglee',
+            enRetard: false,
+            joursRetard: 0,
             status: apiInvoice.statut,
             dueDate: apiInvoice.date_echeance,
             dateEmission: apiInvoice.date_emission,
@@ -1900,6 +1994,7 @@ class PayloopApp {
         };
 
         this.data.invoices.push(invoice);
+        await saveOfflineSnapshot(this.data);
         this.updateUI();
         return invoice;
     }
@@ -1911,9 +2006,18 @@ class PayloopApp {
         const subtotal = items.reduce((sum, it) => sum + (it.quantite * it.prix_unitaire), 0);
         const tax = subtotal * (this.data.settings.taxRate / 100);
 
+        // Numéro définitif, tiré dans la série de cet appareil. Le client
+        // repart du comptoir avec un vrai numéro, pas un reçu provisoire, et
+        // le serveur l'adoptera tel quel à la synchronisation.
+        const attribution = prochainNumeroLocal();
+        if (attribution) {
+            payload.numero_facture = attribution.numero;
+            payload.serie = attribution.serie;
+        }
+
         const invoice = {
             id: 'offline-' + Date.now(),
-            number: 'En attente de synchronisation',
+            number: attribution ? attribution.numero : payloopT('dash.inv.number_pending'),
             clientId: invoiceData.clientId,
             items: items.map(it => ({
                 productId: it.product_id,
@@ -1925,7 +2029,20 @@ class PayloopApp {
             subtotal,
             tax,
             total: subtotal + tax,
-            status: 'brouillon',
+            // Le suivi d'encaissement démarre dès la création, même hors ligne :
+            // sans ces champs, la colonne « Reste à payer » afficherait un tiret
+            // sur une facture bien réelle, et un règlement saisi dans la foulée
+            // ne ferait bouger aucun solde.
+            solde: subtotal + tax,
+            montantRegle: 0,
+            situation: 'non_reglee',
+            enRetard: false,
+            joursRetard: 0,
+            // Le statut choisi part avec la facture, dans la même action. Le
+            // remettre en file séparément le placerait après l'encaissement
+            // saisi dans la foulée, et le serveur refuserait alors le
+            // règlement d'un brouillon.
+            status: payload.statut === 'envoyee' ? 'envoyee' : 'brouillon',
             dueDate: invoiceData.dueDate || null,
             dateEmission: new Date().toISOString(),
             createdAt: new Date().toISOString(),
@@ -1937,26 +2054,79 @@ class PayloopApp {
         await saveOfflineSnapshot(this.data);
         this.updateUI();
         this.updateConnectionBadge();
-        this.showNotification(payloopT('dash.inv.notif_offline_created'), 'error');
+        // Sans série, l'appareil n'a jamais pu se déclarer : il faut une
+        // première connexion pour qu'il puisse numéroter seul. On le dit ici,
+        // au moment où ça compte, plutôt qu'en avertissement permanent.
+        this.showNotification(
+            attribution
+                ? payloopTF('dash.inv.notif_offline_numbered', attribution.numero)
+                : payloopT('dash.inv.notif_offline_no_series'),
+            attribution ? 'success' : 'warning'
+        );
         return invoice;
     }
 
+    /**
+     * Applique un encaissement à la copie locale.
+     *
+     * Même calcul que le serveur, pour que l'écran dise la même chose avec ou
+     * sans réseau : le solde baisse du montant reçu, et la facture passe en
+     * « payée » seulement quand il atteint zéro — jamais sur le seul fait
+     * qu'un paiement ait été saisi.
+     */
+    appliquerEncaissementLocal(invoiceId, montant) {
+        const invoice = this.data.invoices.find(inv => inv.id == invoiceId);
+        if (!invoice) return;
+
+        if (typeof invoice.solde === 'number') {
+            invoice.solde = Math.max(0, invoice.solde - montant);
+            invoice.montantRegle = (invoice.montantRegle || 0) + montant;
+            invoice.situation = invoice.solde <= 0
+                ? 'soldee'
+                : (invoice.montantRegle > 0 ? 'partiellement_reglee' : 'non_reglee');
+            if (invoice.solde <= 0) {
+                invoice.status = 'payee';
+                invoice.enRetard = false;
+                invoice.joursRetard = 0;
+            } else if (invoice.status === 'payee') {
+                invoice.status = 'partial';
+            }
+        }
+
+        const client = this.data.clients.find(c => c.id == invoice.clientId);
+        if (client && typeof client.totalRevenue === 'number') {
+            client.totalRevenue += montant;
+        }
+    }
+
     async addPayment(paymentData) {
-        const result = await apiRequest('/payments', {
-            method: 'POST',
-            body: JSON.stringify({
-                invoice_id: parseInt(paymentData.invoiceId),
-                amount: parseFloat(paymentData.amount),
-                provider: paymentData.method || null,
-                provider_reference: paymentData.reference || null,
-                // Le formulaire propose un champ Date depuis toujours, mais il
-                // n'était pas transmis : tout encaissement était daté du jour
-                // de la saisie. Une somme reçue la semaine dernière et saisie
-                // aujourd'hui faussait d'autant le calcul des retards, donc les
-                // relances à venir.
-                date_reglement: paymentData.date || null
-            })
-        });
+        const corps = {
+            invoice_id: paymentData.invoiceId,
+            amount: parseFloat(paymentData.amount),
+            provider: paymentData.method || null,
+            provider_reference: paymentData.reference || null,
+            date_reglement: paymentData.date || null
+        };
+
+        // Hors connexion, l'encaissement est la saisie qui compte le plus : au
+        // comptoir, l'argent est déjà dans la caisse. On l'enregistre localement
+        // et on l'envoie au retour du réseau, comme une facture.
+        if (!navigator.onLine) {
+            return await this.addPaymentOffline(paymentData, corps);
+        }
+
+        let result;
+        try {
+            result = await apiRequest('/payments', {
+                method: 'POST',
+                body: JSON.stringify({ ...corps, invoice_id: parseInt(paymentData.invoiceId) })
+            });
+        } catch (error) {
+            if (isOfflineError(error)) {
+                return await this.addPaymentOffline(paymentData, corps);
+            }
+            throw error;
+        }
 
         const pa = result.payment;
         const payment = {
@@ -1969,21 +2139,66 @@ class PayloopApp {
             createdAt: pa.created_at
         };
 
-        // Le serveur nous dit si la facture est maintenant intégralement payée
         const invoice = this.data.invoices.find(inv => inv.id == payment.invoiceId);
         if (invoice) {
-            invoice.status = result.invoice.statut === 'payee' ? 'payee' : 'partial';
-
+            invoice.status = result.invoice.statut;
+            // Le serveur a déjà fait le calcul : on prend son solde plutôt que
+            // de le recalculer ici, pour que la colonne « Reste à payer » soit
+            // juste sans attendre un rechargement.
+            if (result.solde !== undefined && result.solde !== null) {
+                invoice.solde = parseFloat(result.solde);
+                invoice.montantRegle = (invoice.montantRegle || 0) + payment.amount;
+                invoice.situation = result.situation || invoice.situation;
+                if (invoice.solde <= 0) { invoice.enRetard = false; invoice.joursRetard = 0; }
+            }
             const client = this.data.clients.find(c => c.id == invoice.clientId);
-            if (client) {
+            if (client && typeof client.totalRevenue === 'number') {
                 client.totalRevenue += payment.amount;
             }
         }
 
         this.data.payments.push(payment);
+        await saveOfflineSnapshot(this.data);
         this.updateUI();
         return payment;
     }
+
+    /** Enregistre l'encaissement localement et le met en file pour plus tard. */
+    async addPaymentOffline(paymentData, corps) {
+        const montant = parseFloat(paymentData.amount);
+        const tempId = 'offline-pay-' + Date.now();
+
+        const payment = {
+            id: tempId,
+            invoiceId: paymentData.invoiceId,
+            amount: montant,
+            method: paymentData.method || null,
+            reference: paymentData.reference || null,
+            date: paymentData.date || new Date().toISOString().slice(0, 10),
+            createdAt: new Date().toISOString(),
+            pendingSync: true
+        };
+
+        this.appliquerEncaissementLocal(paymentData.invoiceId, montant);
+        this.data.payments.push(payment);
+
+        await queueOfflineAction({
+            type: 'createPayment',
+            tempId,
+            // invoiceRef suit la facture même si elle a été créée hors-ligne :
+            // son identifiant temporaire sera remplacé par le vrai au moment
+            // où la facture partira.
+            invoiceRef: paymentData.invoiceId,
+            payload: corps
+        });
+
+        await saveOfflineSnapshot(this.data);
+        this.updateUI();
+        await this.updateConnectionBadge();
+        this.showNotification(payloopT('dash.pay.notif_offline_created'), 'success');
+        return payment;
+    }
+
 
     async deleteItem(type, id) {
         const endpoints = { clients: '/clients', products: '/products', invoices: '/invoices', payments: '/payments' };
@@ -2075,52 +2290,161 @@ class PayloopApp {
         this.isSyncingOffline = true;
         try {
             let queue = await getOfflineQueue();
-            while (queue.length > 0) {
-                const stillOffline = !(await this.syncOneOfflineAction(queue[0]));
-                if (stillOffline) break; // on retentera au prochain retour de connexion
-                await removeOfflineQueueItem(queue[0].queueId);
-                queue = await getOfflineQueue();
+            let i = 0;
+
+            while (i < queue.length) {
+                const item = queue[i];
+
+                // On ne rejoue pas ce que le serveur a déjà refusé : ces actions
+                // attendent une décision de l'utilisateur. Les repasser à chaque
+                // retour de réseau ferait tourner la file sans fin.
+                if (item.erreur) { i++; continue; }
+
+                const verdict = await this.syncOneOfflineAction(item);
+
+                if (verdict.etat === 'ok') {
+                    await removeOfflineQueueItem(item.queueId);
+                    // L'envoi d'une facture réécrit en base les actions qui la
+                    // désignaient par son identifiant temporaire. Continuer sur
+                    // la copie lue au départ enverrait l'encaissement vers une
+                    // facture inexistante, alors que la correction est déjà
+                    // enregistrée.
+                    queue = await getOfflineQueue();
+                    i = 0;
+                    continue;
+                }
+
+                if (verdict.etat === 'auth') {
+                    // Session expirée pendant une longue coupure. Rien ne
+                    // passera avant une reconnexion, et surtout : on ne touche
+                    // pas à la file. Les saisies restent là.
+                    this.sessionExpiree = true;
+                    this.showNotification(payloopT('dash.sync.session_expiree'), 'error');
+                    break;
+                }
+
+                if (verdict.etat === 'reseau') {
+                    const tentatives = await bumpOfflineQueueAttempts(item.queueId);
+                    // Une coupure réseau se réessaie indéfiniment : c'est la
+                    // situation normale ici, elle ne mérite aucune alerte. Un
+                    // serveur qui répond mal à chaque fois, en revanche, finit
+                    // par devoir être signalé.
+                    if (verdict.serveur && tentatives >= 5) {
+                        await markOfflineQueueItemFailed(item.queueId, verdict.erreur);
+                    }
+                    break;
+                }
+
+                // Refus définitif du serveur : on marque, on n'efface jamais,
+                // et on passe à la suivante. L'utilisateur la retrouvera dans
+                // le panneau de synchronisation.
+                await markOfflineQueueItemFailed(item.queueId, verdict.erreur);
+                i++;
             }
         } finally {
             this.isSyncingOffline = false;
-            this.updateConnectionBadge();
+            await this.updateConnectionBadge();
         }
     }
 
-    // Envoie une action de la file au serveur. Renvoie false si le serveur est toujours
-    // injoignable (l'action reste en file pour plus tard) ; true dans tous les autres cas,
-    // pour ne pas bloquer indéfiniment les actions suivantes sur une erreur définitive.
+    /**
+     * Classe une erreur de synchronisation.
+     *
+     * C'est le cœur de la fiabilité du mode hors-ligne : avant, toute erreur
+     * qui n'était pas une coupure réseau faisait retirer l'action de la file.
+     * Une session expirée, une validation refusée ou une panne serveur
+     * effaçaient donc la saisie faite pendant la coupure, avec pour seule
+     * trace une notification.
+     */
+    classerErreurSync(error) {
+        // fetch n'a pas abouti : le serveur n'a rien reçu, on réessaiera.
+        if (isOfflineError(error)) return { etat: 'reseau', serveur: false };
+
+        const statut = error && error.statut;
+        if (statut === 401 || statut === 403) return { etat: 'auth', erreur: error };
+        if (statut >= 500) return { etat: 'reseau', serveur: true, erreur: error };
+
+        // 4xx : le serveur a compris et refusé. Réessayer ne changera rien.
+        return { etat: 'rejet', erreur: error };
+    }
+
+    // Envoie une action de la file au serveur et renvoie un verdict :
+    //   ok     — envoyée, l'appelant peut la retirer de la file
+    //   reseau — serveur injoignable ou en panne, on réessaiera
+    //   auth   — session expirée, rien ne passera avant reconnexion
+    //   rejet  — refus définitif, l'action attend une décision de l'utilisateur
+    //
+    // Toutes les requêtes passent en sansRedirection : une 401 au milieu d'une
+    // synchronisation ne doit pas déconnecter ni quitter la page, sans quoi
+    // l'utilisateur perd de vue ses saisies en attente au pire moment.
     async syncOneOfflineAction(item) {
         try {
             if (item.action.type === 'createInvoice') {
                 const result = await apiRequest('/invoices', {
                     method: 'POST',
+                    sansRedirection: true,
                     body: JSON.stringify(item.action.payload)
                 });
                 const apiInvoice = result.invoice;
+
+                // Les actions déjà en file qui désignaient cette facture par son
+                // identifiant temporaire doivent maintenant viser le vrai —
+                // typiquement l'encaissement saisi juste après, au comptoir.
+                await remapQueuedInvoiceId(item.action.tempId, apiInvoice.id);
+
                 const localInvoice = this.data.invoices.find(inv => inv.id === item.action.tempId);
                 if (localInvoice) {
-                    const subtotal = parseFloat(apiInvoice.total);
-                    const tax = subtotal * (this.data.settings.taxRate / 100);
                     const desiredStatus = localInvoice.status;
+
+                    // Montants repris du serveur, comme au chargement. Les
+                    // recalculer ici au taux du jour ferait changer la ligne
+                    // au moment de la synchronisation.
+                    const subtotal = parseFloat(apiInvoice.montant_ht ?? apiInvoice.total);
+                    const total = apiInvoice.montant_ttc !== undefined && apiInvoice.montant_ttc !== null
+                        ? parseFloat(apiInvoice.montant_ttc)
+                        : subtotal;
+
                     localInvoice.id = apiInvoice.id;
                     localInvoice.number = apiInvoice.numero_facture;
                     localInvoice.subtotal = subtotal;
-                    localInvoice.tax = tax;
-                    localInvoice.total = subtotal + tax;
+                    localInvoice.tax = total - subtotal;
+                    localInvoice.total = total;
+                    localInvoice.solde = total;
+                    localInvoice.montantRegle = 0;
+                    localInvoice.situation = 'non_reglee';
                     localInvoice.status = apiInvoice.statut;
                     localInvoice.dateEmission = apiInvoice.date_emission;
                     localInvoice.createdAt = apiInvoice.created_at;
                     localInvoice.pendingSync = false;
-                    // Si le statut avait été changé hors-ligne (avant même l'envoi de la facture),
-                    // on le renvoie maintenant avec le véritable identifiant reçu du serveur.
+
+                    // Si le statut avait été changé hors-ligne avant même l'envoi
+                    // de la facture, on l'applique immédiatement, dans la foulée
+                    // de la création.
+                    //
+                    // Le remettre en file le placerait APRÈS l'encaissement saisi
+                    // au comptoir : la facture arriverait encore en brouillon et
+                    // le serveur refuserait le règlement, alors que l'argent est
+                    // bien rentré. On ne retombe sur la file que si cet envoi-là
+                    // échoue — la facture, elle, est déjà créée, et la rejouer
+                    // en produirait une seconde.
                     if (desiredStatus !== apiInvoice.statut) {
-                        await queueOfflineAction({ type: 'changeStatus', invoiceId: apiInvoice.id, newStatus: desiredStatus });
+                        try {
+                            await apiRequest(`/invoices/${apiInvoice.id}/statut`, {
+                                method: 'PATCH',
+                                sansRedirection: true,
+                                body: JSON.stringify({ statut: desiredStatus })
+                            });
+                            localInvoice.status = desiredStatus;
+                        } catch (e) {
+                            await queueOfflineAction({ type: 'changeStatus', invoiceId: apiInvoice.id, newStatus: desiredStatus });
+                        }
                     }
                 }
+
             } else if (item.action.type === 'changeStatus') {
                 await apiRequest(`/invoices/${item.action.invoiceId}/statut`, {
                     method: 'PATCH',
+                    sansRedirection: true,
                     body: JSON.stringify({ statut: item.action.newStatus })
                 });
                 const localInvoice = this.data.invoices.find(inv => inv.id == item.action.invoiceId);
@@ -2128,15 +2452,48 @@ class PayloopApp {
                     localInvoice.status = item.action.newStatus;
                     localInvoice.pendingSync = false;
                 }
+
+            } else if (item.action.type === 'createPayment') {
+                const ref = item.action.payload.invoice_id;
+
+                // Garde-fou : si la facture n'a toujours pas d'identifiant
+                // serveur, l'envoi serait rejeté et l'encaissement marqué en
+                // échec alors que l'argent est bien rentré. On attend plutôt
+                // que la facture parte.
+                if (typeof ref === 'string' && String(ref).startsWith('offline-')) {
+                    return { etat: 'reseau', serveur: false };
+                }
+
+                const result = await apiRequest('/payments', {
+                    method: 'POST',
+                    sansRedirection: true,
+                    body: JSON.stringify({ ...item.action.payload, invoice_id: parseInt(ref) })
+                });
+
+                const local = this.data.payments.find(p => p.id === item.action.tempId);
+                if (local && result.payment) {
+                    local.id = result.payment.id;
+                    local.invoiceId = result.payment.invoice_id;
+                    local.pendingSync = false;
+                }
+                const facture = this.data.invoices.find(inv => inv.id == ref);
+                if (facture && result.solde !== undefined && result.solde !== null) {
+                    facture.solde = parseFloat(result.solde);
+                    facture.situation = result.situation || facture.situation;
+                    facture.status = result.invoice ? result.invoice.statut : facture.status;
+                }
             }
+
             await saveOfflineSnapshot(this.data);
             this.updateUI();
-            return true;
+            return { etat: 'ok' };
+
         } catch (error) {
-            if (isOfflineError(error)) return false;
-            console.error('Erreur de synchronisation hors-ligne:', error);
-            this.showNotification("Erreur lors de l'envoi d'une action en attente : " + (error.message || ''), 'error');
-            return true;
+            const verdict = this.classerErreurSync(error);
+            if (verdict.etat !== 'reseau') {
+                console.error('Synchronisation hors-ligne refusée :', error);
+            }
+            return verdict;
         }
     }
 
@@ -2148,11 +2505,28 @@ class PayloopApp {
         const text = document.getElementById('connection-text');
         if (!badge || !dot || !text) return;
 
-        const pendingCount = await getOfflineQueueCount();
+        const stats = await getOfflineQueueStats();
+        const pendingCount = stats.enAttente;
 
-        badge.classList.remove('bg-green-50', 'bg-red-50', 'bg-yellow-50');
-        dot.classList.remove('bg-green-500', 'bg-red-500', 'bg-yellow-500');
-        text.classList.remove('text-green-700', 'text-red-700', 'text-yellow-700');
+        // Le badge devient cliquable dès qu'il y a quelque chose à voir : c'est
+        // le seul endroit où l'utilisateur peut constater qu'une saisie faite
+        // pendant une coupure n'est pas encore partie.
+        badge.classList.toggle('cursor-pointer', stats.total > 0);
+        badge.onclick = stats.total > 0 ? () => this.ouvrirPanneauSync() : null;
+
+        badge.classList.remove('bg-green-50', 'bg-red-50', 'bg-yellow-50', 'bg-orange-50');
+        dot.classList.remove('bg-green-500', 'bg-red-500', 'bg-yellow-500', 'bg-orange-500');
+        text.classList.remove('text-green-700', 'text-red-700', 'text-yellow-700', 'text-orange-700');
+
+        // Un échec passe devant tout le reste, y compris devant l'état du
+        // réseau : c'est le seul cas qui ne se résoudra pas tout seul.
+        if (stats.enEchec > 0) {
+            badge.classList.add('bg-orange-50');
+            dot.classList.add('bg-orange-500');
+            text.classList.add('text-orange-700');
+            text.textContent = payloopTF('dash.sync.failed_badge', stats.enEchec);
+            return;
+        }
 
         if (!navigator.onLine) {
             badge.classList.add('bg-red-50');
@@ -2170,6 +2544,105 @@ class PayloopApp {
             text.classList.add('text-green-700');
             text.textContent = payloopT('dash.online');
         }
+    }
+
+    /**
+     * Panneau des saisies en attente d'envoi.
+     *
+     * Ne jamais supprimer une action en échec ne sert à rien si personne ne
+     * peut la voir : la file deviendrait un trou noir silencieux. Ce panneau
+     * est l'endroit où l'utilisateur constate ce qui n'est pas parti, et
+     * décide — réessayer, ou abandonner en connaissance de cause.
+     *
+     * Construit avec textContent plutôt qu'en concaténant du HTML : les libellés
+     * viennent de saisies utilisateur et de messages du serveur.
+     */
+    async ouvrirPanneauSync() {
+        document.getElementById('sync-panel')?.remove();
+
+        const queue = await getOfflineQueue();
+
+        const fond = document.createElement('div');
+        fond.id = 'sync-panel';
+        fond.className = 'fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4';
+        fond.addEventListener('click', (e) => { if (e.target === fond) fond.remove(); });
+
+        const boite = document.createElement('div');
+        boite.className = 'bg-white rounded-xl max-w-lg w-full max-h-[80vh] overflow-y-auto p-6';
+        fond.appendChild(boite);
+
+        const titre = document.createElement('h3');
+        titre.className = 'text-lg font-bold mb-4';
+        titre.textContent = payloopT('dash.sync.panel_title');
+        boite.appendChild(titre);
+
+        if (queue.length === 0) {
+            const vide = document.createElement('p');
+            vide.className = 'text-gray-500 text-sm';
+            vide.textContent = payloopT('dash.sync.panel_empty');
+            boite.appendChild(vide);
+        }
+
+        for (const item of queue) {
+            const ligne = document.createElement('div');
+            ligne.className = 'border rounded-lg p-3 mb-2 ' +
+                (item.erreur ? 'border-orange-300 bg-orange-50' : 'border-gray-200');
+
+            const entete = document.createElement('div');
+            entete.className = 'font-medium text-sm';
+            entete.textContent = payloopT('dash.sync.act_' + item.action.type) || item.action.type;
+            ligne.appendChild(entete);
+
+            const quand = document.createElement('div');
+            quand.className = 'text-xs text-gray-500';
+            quand.textContent = this.formatDate(item.createdAt);
+            ligne.appendChild(quand);
+
+            const etat = document.createElement('div');
+            etat.className = 'text-xs mt-1 ' + (item.erreur ? 'text-orange-700' : 'text-gray-600');
+            etat.textContent = item.erreur ? item.erreur.message : payloopT('dash.sync.waiting');
+            ligne.appendChild(etat);
+
+            if (item.erreur) {
+                const actions = document.createElement('div');
+                actions.className = 'flex gap-2 mt-2';
+
+                const reessayer = document.createElement('button');
+                reessayer.className = 'px-3 py-1 text-xs bg-blue-600 text-white rounded';
+                reessayer.textContent = payloopT('dash.sync.retry');
+                reessayer.addEventListener('click', async () => {
+                    await clearOfflineQueueItemError(item.queueId);
+                    await this.syncOfflineQueue();
+                    await this.ouvrirPanneauSync();
+                });
+                actions.appendChild(reessayer);
+
+                const abandonner = document.createElement('button');
+                abandonner.className = 'px-3 py-1 text-xs bg-gray-200 text-gray-700 rounded';
+                abandonner.textContent = payloopT('dash.sync.discard');
+                abandonner.addEventListener('click', async () => {
+                    // Seule porte de sortie d'une saisie non envoyée, et elle
+                    // demande une confirmation explicite.
+                    if (!confirm(payloopT('dash.sync.discard_confirm'))) return;
+                    await removeOfflineQueueItem(item.queueId);
+                    await this.updateConnectionBadge();
+                    await this.ouvrirPanneauSync();
+                });
+                actions.appendChild(abandonner);
+
+                ligne.appendChild(actions);
+            }
+
+            boite.appendChild(ligne);
+        }
+
+        const fermer = document.createElement('button');
+        fermer.className = 'mt-4 w-full py-2 bg-gray-100 rounded-lg text-sm font-medium';
+        fermer.textContent = payloopT('dash.sync.close');
+        fermer.addEventListener('click', () => fond.remove());
+        boite.appendChild(fermer);
+
+        document.body.appendChild(fond);
     }
 
     // UI Management
@@ -3393,9 +3866,14 @@ function calculateInvoiceTotal() {
     document.getElementById('invoice-total').value = total;
 }
 
-async function saveInvoice(event) {
+async function saveInvoice(event, statut) {
     event.preventDefault();
-    const formData = new FormData(event.target);
+    // Le formulaire est repris par son identifiant plutôt que par la cible de
+    // l'événement : les deux boutons — émettre et enregistrer en brouillon —
+    // appellent cette fonction, et l'un d'eux n'est pas un bouton de
+    // soumission, donc event.target serait le bouton et non le formulaire.
+    const form = document.getElementById('invoice-form');
+    const formData = new FormData(form);
     
     // Collect invoice items
     const items = [];
@@ -3419,7 +3897,8 @@ async function saveInvoice(event) {
     const invoiceData = {
         clientId: parseInt(formData.get('clientId')),
         dueDate: formData.get('dueDate'),
-        items: items
+        items: items,
+        statut: statut === 'brouillon' ? 'brouillon' : 'envoyee'
     };
 
     try {

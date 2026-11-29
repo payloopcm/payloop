@@ -64,6 +64,98 @@ async function loadOfflineSnapshot() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// SÉRIE DE NUMÉROTATION DE L'APPAREIL
+// ---------------------------------------------------------------------------
+// Hors connexion, impossible de demander au serveur le numéro suivant. Chaque
+// appareil reçoit donc sa propre série (A, B, C…) et tire ses numéros dedans :
+// le client repart du comptoir avec un numéro définitif, et deux postes ne
+// peuvent pas se télescoper puisqu'ils ne puisent pas dans la même suite.
+
+const CLE_JETON_APPAREIL = 'payloop-jeton-appareil';
+const CLE_APPAREIL = 'payloop-appareil';
+
+// Identifiant local tiré une fois pour toutes. Sans lui, chaque rechargement
+// de page demanderait une nouvelle série et la numérotation partirait en
+// éventail.
+function jetonAppareil() {
+    try {
+        let jeton = localStorage.getItem(CLE_JETON_APPAREIL);
+        if (!jeton) {
+            jeton = (crypto.randomUUID
+                ? crypto.randomUUID()
+                : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
+            ).replace(/-/g, '');
+            localStorage.setItem(CLE_JETON_APPAREIL, jeton);
+        }
+        return jeton;
+    } catch (err) {
+        // Navigation privée ou stockage bloqué : pas de série, donc pas de
+        // numérotation hors connexion. L'application reste utilisable.
+        return null;
+    }
+}
+
+function litAppareil() {
+    try { return JSON.parse(localStorage.getItem(CLE_APPAREIL) || 'null'); }
+    catch (err) { return null; }
+}
+
+function ecritAppareil(appareil) {
+    try { localStorage.setItem(CLE_APPAREIL, JSON.stringify(appareil)); }
+    catch (err) { console.error("Impossible d'enregistrer la série de l'appareil :", err); }
+}
+
+/**
+ * Aligne le compteur local sur ce que le serveur a vu.
+ *
+ * On prend toujours le plus avancé des deux. Si les données du navigateur ont
+ * été effacées, le compteur local serait reparti de zéro et aurait réattribué
+ * des numéros déjà remis à des clients ; et si des factures ont été créées
+ * depuis un autre poste de la même série, le serveur est en avance.
+ */
+function aligneCompteurAppareil(serie, annee, dernierNumero) {
+    const actuel = litAppareil();
+    const base = actuel && actuel.code === serie && actuel.annee === annee ? actuel : { code: serie, annee, dernier_numero: 0 };
+    base.dernier_numero = Math.max(Number(base.dernier_numero || 0), Number(dernierNumero || 0));
+    base.code = serie;
+    base.annee = annee;
+    ecritAppareil(base);
+    return base;
+}
+
+/**
+ * Attribue le numéro suivant de la série, localement.
+ * Renvoie null si l'appareil n'a pas encore de série — il faut une première
+ * connexion pour en obtenir une.
+ */
+function prochainNumeroLocal() {
+    const appareil = litAppareil();
+    if (!appareil || !appareil.code) return null;
+
+    const annee = new Date().getFullYear();
+    // Changement d'année : la suite repart à 1, comme côté serveur.
+    if (appareil.annee !== annee) {
+        appareil.annee = annee;
+        appareil.dernier_numero = 0;
+    }
+
+    appareil.dernier_numero = Number(appareil.dernier_numero || 0) + 1;
+    ecritAppareil(appareil);
+
+    return {
+        numero: 'INV-' + annee + '-' + appareil.code + String(appareil.dernier_numero).padStart(4, '0'),
+        serie: appareil.code,
+        sequence: appareil.dernier_numero
+    };
+}
+
+/** Série de l'appareil, ou null s'il n'en a pas encore. */
+function serieAppareil() {
+    const a = litAppareil();
+    return a && a.code ? a.code : null;
+}
+
 // Étape 3 : distingue une vraie erreur réseau (serveur injoignable, donc on peut
 // travailler hors-ligne) d'une erreur renvoyée par le serveur lui-même (auquel cas
 // il a bien reçu la requête, et il faut afficher son message d'erreur normalement).
