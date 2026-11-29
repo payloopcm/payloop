@@ -27,6 +27,7 @@ window.PAYLOOP_I18N = {
     // Barre du haut
     'dash.online': 'En ligne',
     'dash.offline': 'Hors ligne',
+    'dash.meta_title': 'Tableau de bord',
     'dash.pending_label': 'en attente',
     'dash.syncing': 'Synchronisation en cours...',
     'dash.default_username': 'Utilisateur',
@@ -516,6 +517,7 @@ window.PAYLOOP_I18N = {
 
     'dash.online': 'Online',
     'dash.offline': 'Offline',
+    'dash.meta_title': 'Dashboard',
     'dash.pending_label': 'pending',
     'dash.syncing': 'Syncing...',
     'dash.default_username': 'User',

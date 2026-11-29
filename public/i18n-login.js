@@ -1,7 +1,7 @@
 // PayLoop — Textes FR/EN pour la page de connexion (login.html).
 window.PAYLOOP_I18N = {
   fr: {
-    'login.meta_title': 'Connexion - PayLoop',
+    'login.meta_title': 'Connexion',
     'login.subtitle': 'Connectez-vous à votre compte',
     'login.tab_login': 'Connexion',
     'login.tab_register': 'Inscription',
@@ -29,7 +29,7 @@ window.PAYLOOP_I18N = {
     'login.renvoi_ok': 'Si ce compte existe et n’est pas activé, un nouveau lien vient de partir.',
   },
   en: {
-    'login.meta_title': 'Login - PayLoop',
+    'login.meta_title': 'Login',
     'login.subtitle': 'Log in to your account',
     'login.tab_login': 'Log in',
     'login.tab_register': 'Sign up',
