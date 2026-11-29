@@ -18,13 +18,24 @@ inspirer confiance. Ils ne pouvaient pas non plus voyager dans l'APK Android.
 compilée en relevant les classes employées dans les pages — 23 Ko au lieu des
 400 Ko du compilateur embarqué, et plus rien à compiler dans le navigateur.
 
+## Thème « Registre »
+
+`tailwind.config.js`, à côté de ce fichier, porte le thème : palette d'encre,
+aucun arrondi, ombres redessinées en filets, IBM Plex Sans et IBM Plex Mono.
+Les pages gardent exactement les mêmes classes utilitaires — c'est ce qu'elles
+dessinent qui change. Changer de thème se fait donc ici, pas dans 258 Ko de
+HTML.
+
+`registre.css` ne traite que ce que la feuille ne peut pas couvrir : la barre
+latérale, dont la couleur était écrite dans le balisage, et quelques styles de
+page.
+
 ## La régénérer après avoir ajouté des classes
 
     npm install -D tailwindcss@3.4.17
-    npx tailwindcss -i entree.css -o public/vendor/tailwind.css --minify
-
-avec `entree.css` contenant les trois directives `@tailwind`, et un
-`tailwind.config.js` dont `content` pointe vers `public/*.html` et `public/*.js`.
+    npx tailwindcss -c public/vendor/tailwind.config.js \
+                    -i public/vendor/entree.css \
+                    -o public/vendor/tailwind.css --minify
 
 Une classe écrite en assemblant des morceaux (`'text-' + couleur`) n'est pas
 vue par l'analyseur et manquerait à la feuille. Les classes doivent rester

@@ -65,7 +65,7 @@
 // liste du précache : un utilisateur qui clique sur son lien d'activation sans
 // réseau verra la page, qui lui dira que le serveur est injoignable, plutôt
 // qu'une erreur de navigateur.
-const CACHE_NAME = 'payloop-shell-v30';
+const CACHE_NAME = 'payloop-shell-v31';
 
 // Fichiers indispensables pour que l'appli s'affiche même sans réseau.
 const PRECACHE_URLS = [
@@ -82,6 +82,7 @@ const PRECACHE_URLS = [
   // qu'aux exports, et la règle « cache d'abord » plus bas les conservera dès
   // le premier export — maintenant qu'ils sont servis par le domaine.
   '/vendor/tailwind.css',
+  '/vendor/registre.css',
   '/vendor/lucide.js',
   '/vendor/chart.umd.js',
   '/images/logo.png',

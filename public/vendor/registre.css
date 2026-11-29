@@ -1,0 +1,61 @@
+/*
+ * Thème Registre — les quelques points que la feuille Tailwind ne couvre pas,
+ * parce qu'ils sont écrits en dur dans le balisage ou dans un style de page.
+ *
+ * Tout le reste du thème vit dans tailwind.css, régénéré depuis
+ * tailwind.config.js : palette, absence d'arrondis et d'ombres, familles de
+ * caractères. Ce fichier ne traite que les exceptions.
+ */
+
+/* La barre latérale passe au blanc. Elle portait bg-gray-900 dans le
+   balisage ; la repeindre par la palette aurait aussi noirci tout ce qui
+   utilise ce même gris ailleurs. */
+#sidebar {
+  background: #ffffff;
+  color: #14181c;
+  border-right: 1px solid #ebebe8;
+}
+#sidebar .sidebar-item { color: #5b6269; }
+#sidebar .sidebar-item:hover { background: #f7f7f5; color: #14181c; }
+
+/* L'élément courant reçoit bg-blue-600 par le script. Sur fond blanc, un
+   aplat sombre écraserait la colonne : un filet vert en marge suffit à dire
+   où l'on est. */
+#sidebar .sidebar-item.bg-blue-600 {
+  background: #f7f7f5 !important;
+  color: #14181c;
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 #0f9d6b;
+}
+
+/* Les chiffres s'alignent à la verticale, comme sur un relevé. */
+table td, table th, .font-mono, [class*="tabular"] { font-variant-numeric: tabular-nums; }
+
+/* Les libellés de colonnes et d'indicateurs prennent la capitale espacée du
+   document comptable. */
+table thead th {
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  font-size: .68rem;
+  font-weight: 500;
+  color: #777e85;
+}
+
+/* Le sélecteur de langue était dessiné pour un fond clair encadré ; sans
+   ombre ni arrondi, il lui faut un filet pour rester lisible. */
+.lang-btn.lang-active { box-shadow: none; border: 1px solid #d8d8d3; }
+
+/* Le fond général est blanc : c'est le papier. Les cartes se détachent par
+   leur filet, pas par un fond plus clair que le reste.
+   Le sélecteur reprend la classe portée par le balisage : « body » seul perd
+   contre « .bg-gray-100 », qui est plus spécifique. */
+body, body.bg-gray-100 { background: #ffffff; }
+
+/* Un numéro de facture ne se coupe pas en deux : il s'écrit d'un seul tenant,
+   comme sur le document remis au client. */
+.font-mono { white-space: nowrap; }
+
+.stat-card:hover { border-color: #a6aaa8; }
+
+/* Les fenêtres modales suivent la même règle : pas d'angle arrondi. */
+.modal-content { border-radius: 0; border: 1px solid #ebebe8; }
