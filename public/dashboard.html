@@ -89,12 +89,111 @@
             max-height: 90%;
             overflow-y: auto;
         }
+
+        /* ------------------------------------------------------------------
+           Mise en page sur téléphone.
+
+           Le menu de gauche était fixe à 256 px et le contenu décalé d'autant,
+           quelle que soit la largeur de l'écran : sur un téléphone de 390 px,
+           chaque écran débordait de plus de 300 px vers la droite. C'est
+           précisément ce que l'application Android affiche, puisqu'elle charge
+           cette même page.
+
+           Ces règles sont écrites à la main plutôt qu'avec des classes
+           Tailwind : le CSS du thème est précompilé, et les classes
+           responsives qu'il faudrait (lg:ml-64, -translate-x-full…) n'y
+           figurent pas. Les ajouter supposerait de recompiler le thème à
+           chaque modification de la page.
+           ------------------------------------------------------------------ */
+        #menu-voile { display: none; }
+
+        @media (max-width: 1023px) {
+            /* Le menu devient un tiroir, fermé par défaut. */
+            #sidebar {
+                transform: translateX(-100%);
+                transition: transform .25s ease;
+                z-index: 40;
+            }
+            body.menu-ouvert #sidebar { transform: translateX(0); }
+
+            #topbar, #main-content { margin-left: 0 !important; }
+
+            body.menu-ouvert #menu-voile {
+                display: block;
+                position: fixed;
+                inset: 0;
+                background: rgba(0, 0, 0, .45);
+                z-index: 30;
+            }
+
+            /* Le tableau garde sa largeur, mais défile dans son cadre au lieu
+               de pousser la page entière. */
+            .cadre-tableau { overflow-x: auto; }
+            .cadre-tableau table { min-width: 620px; }
+
+            #main-content { padding-left: 1rem; padding-right: 1rem; }
+            #topbar { padding-left: 1rem; padding-right: 1rem; }
+
+            /* Les rangées d'outils (titre + sélecteur de langue + compte,
+               recherche + filtres, boutons d'action) étaient posées sur une
+               seule ligne sans retour possible : à elles seules, elles
+               poussaient la page d'une centaine de pixels. On les laisse
+               passer à la ligne.
+
+               space-x-* de Tailwind écarte les éléments par une marge
+               gauche, qui décale la deuxième ligne : on la remplace par un
+               gap, lequel s'applique dans les deux sens. */
+            #topbar > .flex,
+            #main-content .flex.space-x-4,
+            #main-content .flex.space-x-3,
+            #main-content .flex.space-x-2 {
+                flex-wrap: wrap;
+                gap: .5rem;
+            }
+            #topbar > .flex > *,
+            #main-content .flex.space-x-4 > *,
+            #main-content .flex.space-x-3 > *,
+            #main-content .flex.space-x-2 > * {
+                margin-left: 0 !important;
+            }
+
+            /* Un champ de recherche en flex-1 sur une ligne qui passe à la
+               ligne doit pouvoir rétrécir, pas imposer sa largeur minimale. */
+            #main-content input[type="text"],
+            #main-content select {
+                min-width: 0;
+            }
+
+            /* Les notifications occupaient presque toute la largeur et
+               recouvraient le haut du menu. */
+            #notifications {
+                left: 1rem;
+                right: 1rem;
+                max-width: none;
+            }
+        }
+
+        /* Sur les écrans les plus étroits, le bandeau du haut n'a pas la place
+           d'afficher « En ligne » en toutes lettres : la pastille suffit, et
+           le texte complet reste dans l'infobulle. Le badge reste cliquable,
+           c'est lui qui ouvre le panneau de synchronisation. */
+        @media (max-width: 639px) {
+            #connection-text { display: none; }
+            #connection-badge { padding-left: .5rem; padding-right: .5rem; }
+        }
+
+        @media (min-width: 1024px) {
+            #menu-bouton { display: none !important; }
+        }
     </style>
 </head>
 <body class="bg-gray-100 font-sans">
 
+<!-- Voile derrière le tiroir du menu, sur téléphone. Un clic dessus referme. -->
+<div id="menu-voile" onclick="fermerMenu()"></div>
+
 <!-- Sidebar -->
-<div id="sidebar" class="w-64 bg-gray-900 text-white h-screen fixed left-0 top-0 z-10">
+<div id="sidebar" class="w-64 bg-gray-900 text-white h-screen fixed left-0 top-0 z-10 overflow-y-auto">
     <div class="p-6 flex items-center" style="gap:10px">
         <img src="images/logo-transparent.png" alt="" aria-hidden="true" style="height:26px;width:26px">
         <span class="text-lg font-semibold tracking-tight text-gray-900">PayLoop</span>
@@ -148,8 +247,14 @@
 <!-- Top Bar -->
 <div id="topbar" class="bg-white border-b border-gray-200 px-6 py-4 ml-64">
     <div class="flex justify-between items-center">
-        <div>
-            <h1 id="page-title" class="text-xl font-semibold text-gray-900" data-i18n="dash.title.dashboard">Dashboard</h1>
+        <div class="flex items-center gap-3 min-w-0">
+            <!-- N'apparaît qu'en dessous de 1024 px, où le menu est un tiroir. -->
+            <button id="menu-bouton" type="button" onclick="basculerMenu()"
+                    class="text-gray-700 hover:text-gray-900 flex-shrink-0"
+                    aria-label="Menu" aria-expanded="false" aria-controls="sidebar">
+                <i data-lucide="menu" class="w-6 h-6"></i>
+            </button>
+            <h1 id="page-title" class="text-xl font-semibold text-gray-900 truncate" data-i18n="dash.title.dashboard">Dashboard</h1>
         </div>
         <div class="flex items-center space-x-4">
                     <!-- Bouton FR/EN -->
@@ -302,10 +407,15 @@
             <div class="space-y-6">
                 <div class="flex justify-between items-center">
                     <h2 class="text-2xl font-bold" data-i18n="dash.title.clients">Gestion Clients</h2>
-                    <button onclick="openClientModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg flex items-center hover:bg-blue-700">
-                        <i data-lucide="plus" class="mr-2"></i>
-                        <span data-i18n="dash.cli.new_button">Nouveau client</span>
-                    </button>
+                    <div class="flex items-center gap-4">
+                        <!-- N'apparaît que s'il y a des archivés. -->
+                        <button type="button" id="clients-bascule-archives" onclick="app.basculerClientsArchives()"
+                                class="hidden text-sm font-medium text-gray-600 hover:text-gray-900"></button>
+                        <button onclick="openClientModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg flex items-center hover:bg-blue-700">
+                            <i data-lucide="plus" class="mr-2"></i>
+                            <span data-i18n="dash.cli.new_button">Nouveau client</span>
+                        </button>
+                    </div>
 </div>
 
                 <div class="bg-white rounded-lg shadow-sm border">
@@ -318,7 +428,7 @@
                             </button>
                         </div>
                     </div>
-                    <div class="overflow-x-auto">
+                    <div class="overflow-x-auto cadre-tableau">
                         <table class="w-full">
                             <thead class="bg-gray-50">
                                 <tr>
@@ -433,7 +543,7 @@
                             </select>
                         </div>
                     </div>
-                    <div class="overflow-x-auto">
+                    <div class="overflow-x-auto cadre-tableau">
                         <table class="w-full">
                             <thead class="bg-gray-50">
                                 <tr>
@@ -709,7 +819,7 @@
 </div>
 
                 <div class="bg-white rounded-lg shadow-sm border">
-                    <div class="overflow-x-auto">
+                    <div class="overflow-x-auto cadre-tableau">
                         <table class="w-full">
                             <thead class="bg-gray-50">
                                 <tr>
@@ -744,7 +854,7 @@
 </div>
 
                 <div class="bg-white rounded-lg shadow-sm border">
-                    <div class="overflow-x-auto">
+                    <div class="overflow-x-auto cadre-tableau">
                         <table class="w-full">
                             <thead class="bg-gray-50">
                                 <tr>
@@ -822,6 +932,41 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700" data-i18n="dash.cli.field_address">Adresse</label>
                     <textarea name="address" class="mt-1 block w-full border border-gray-300 rounded-lg px-3 py-2"></textarea>
+                </div>
+
+                <!-- Identification fiscale du client.
+                     Sans le NIU de l'acheteur, une facture entre entreprises
+                     ne lui permet pas de déduire sa TVA : les colonnes
+                     existaient en base et le PDF savait déjà les imprimer,
+                     mais aucun écran ne permettait de les saisir. -->
+                <div class="border-t border-gray-200 pt-4">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1"
+                       data-i18n="dash.cli.section_entreprise">Client entreprise</p>
+                    <p class="text-xs text-gray-500 mb-3" data-i18n="dash.cli.entreprise_hint">
+                        À remplir si le client est une entreprise : son NIU figurera sur ses factures, ce qui lui permet de déduire la TVA.
+                    </p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700" data-i18n="dash.cli.field_niu">NIU</label>
+                            <input type="text" name="niu" maxlength="20" placeholder="M0226XXXXXXXX"
+                                   class="mt-1 block w-full border border-gray-300 rounded-lg px-3 py-2 uppercase">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700" data-i18n="dash.cli.field_rccm">RCCM</label>
+                            <input type="text" name="rccm" maxlength="50"
+                                   class="mt-1 block w-full border border-gray-300 rounded-lg px-3 py-2 uppercase">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700" data-i18n="dash.cli.field_ville">Ville</label>
+                            <input type="text" name="ville" maxlength="100"
+                                   class="mt-1 block w-full border border-gray-300 rounded-lg px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700" data-i18n="dash.cli.field_bp">Boîte postale</label>
+                            <input type="text" name="boite_postale" maxlength="50"
+                                   class="mt-1 block w-full border border-gray-300 rounded-lg px-3 py-2">
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="mt-6 flex space-x-3">
@@ -1468,6 +1613,55 @@ function getToken() {
     return localStorage.getItem('token');
 }
 
+/**
+ * Rend une valeur sûre à insérer dans du HTML.
+ *
+ * Les tableaux de cette page sont construits par gabarits puis posés en
+ * innerHTML. Tant qu'un compte valait une entreprise, y insérer un nom de
+ * client sans précaution ne risquait qu'une page cassée pour soi-même. Avec
+ * les comptes collaborateurs, ce n'est plus vrai : un collaborateur qui
+ * nomme un client « <img src=x onerror=…> » fait exécuter son code dans la
+ * session du propriétaire, dont le jeton vaut sept jours. Un fichier Excel
+ * importé par le module Migration suffit également.
+ *
+ * À n'utiliser que sur les valeurs, jamais sur le gabarit : les badges de
+ * statut, eux, sont du HTML écrit ici et doivent le rester.
+ */
+/**
+ * Menu de gauche en tiroir, sous 1024 px.
+ *
+ * Au-dessus de cette largeur le menu est toujours visible et ces fonctions
+ * n'ont aucun effet visible : la classe sur <body> ne pilote rien hors de la
+ * règle média.
+ */
+function basculerMenu() {
+    const ouvert = document.body.classList.toggle('menu-ouvert');
+    const bouton = document.getElementById('menu-bouton');
+    if (bouton) bouton.setAttribute('aria-expanded', String(ouvert));
+}
+
+function fermerMenu() {
+    document.body.classList.remove('menu-ouvert');
+    const bouton = document.getElementById('menu-bouton');
+    if (bouton) bouton.setAttribute('aria-expanded', 'false');
+}
+
+// Échap referme le tiroir : sans cela, sur un petit écran, le voile peut
+// donner l'impression que l'application est bloquée.
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') fermerMenu();
+});
+
+function echapper(valeur) {
+    if (valeur === null || valeur === undefined) return '';
+    return String(valeur)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // Redirection si pas connecté
 if (!getToken() && !window.location.pathname.includes('login')) {
     window.location.href = '/login.html';
@@ -1590,6 +1784,8 @@ async function ouvrirPdf(id, telecharger, numero) {
 class PayloopApp {
     constructor() {
         this.currentView = 'dashboard';
+        // Les clients archivés sont masqués tant qu'on ne les demande pas.
+        this.afficherClientsArchives = false;
         this.data = {
             clients: [],
             products: [],
@@ -1746,22 +1942,17 @@ class PayloopApp {
     async loadData() {
         try {
             const [clientsRes, productsRes, invoicesRes, paymentsRes, migrationHistoryRes] = await Promise.all([
-                apiRequest('/clients'),
+                // Les clients archivés sont chargés avec les autres : c'est
+                // l'affichage qui les masque, et l'écran Factures doit pouvoir
+                // nommer le client d'une ancienne facture même archivé.
+                apiRequest('/clients?archives=1'),
                 apiRequest('/products'),
                 apiRequest('/invoices'),
                 apiRequest('/payments'),
                 apiRequest('/migration-history')
             ]);
 
-            this.data.clients = (clientsRes?.clients || []).map(c => ({
-                id: c.id,
-                name: c.nom,
-                email: c.email,
-                phone: c.telephone,
-                address: c.adresse,
-                totalRevenue: 0,
-                createdAt: c.created_at
-            }));
+            this.data.clients = (clientsRes?.clients || []).map(c => this.versClientLocal(c));
 
             this.data.products = (productsRes?.products || []).map(p => ({
                 id: p.id,
@@ -1928,22 +2119,63 @@ class PayloopApp {
                 nom: clientData.name,
                 email: clientData.email || null,
                 telephone: clientData.phone || null,
-                adresse: clientData.address || null
+                adresse: clientData.address || null,
+                // Identification fiscale : le NIU du client figure sur ses
+                // factures et conditionne sa déduction de TVA.
+                niu: clientData.niu || null,
+                rccm: clientData.rccm || null,
+                ville: clientData.ville || null,
+                boite_postale: clientData.boite_postale || null
             })
         });
-        const c = result.client;
-        const client = {
+        const client = this.versClientLocal(result.client);
+        this.data.clients.push(client);
+        this.updateUI();
+        return client;
+    }
+
+    /** Forme locale d'un client, telle que les écrans l'attendent. */
+    versClientLocal(c, revenu) {
+        return {
             id: c.id,
             name: c.nom,
             email: c.email,
             phone: c.telephone,
             address: c.adresse,
-            totalRevenue: 0,
+            niu: c.niu,
+            rccm: c.rccm,
+            ville: c.ville,
+            boite_postale: c.boite_postale,
+            archive: c.archive === true,
+            invoiceCount: c.nombre_factures,
+            totalRevenue: revenu === undefined ? 0 : revenu,
             createdAt: c.created_at
         };
-        this.data.clients.push(client);
-        this.updateUI();
-        return client;
+    }
+
+    /**
+     * Archive ou réactive un client.
+     *
+     * Remplace la suppression pour tout client déjà facturé : il sort de la
+     * liste, son historique reste. La suppression, elle, effaçait ses factures
+     * en cascade — c'était la perte de données la plus grave de PayLoop.
+     */
+    async archiverClient(id, archive) {
+        try {
+            const r = await apiRequest('/clients/' + id + '/archive', {
+                method: 'PATCH',
+                sansRedirection: true,
+                body: JSON.stringify({ archive })
+            });
+            const local = this.data.clients.find(c => c.id == id);
+            if (local) local.archive = archive;
+            this.updateUI();
+            this.showNotification(
+                payloopT(archive ? 'dash.cli.notif_archive' : 'dash.cli.notif_desarchive'), 'success');
+            return r;
+        } catch (error) {
+            this.showNotification(error.message || payloopT('dash.generic.delete_error'), 'error');
+        }
     }
 
     async addProduct(productData) {
@@ -2575,6 +2807,11 @@ class PayloopApp {
         badge.classList.toggle('cursor-pointer', stats.total > 0);
         badge.onclick = stats.total > 0 ? () => this.ouvrirPanneauSync() : null;
 
+        // Sous 640 px le libellé est masqué faute de place : l'état passe
+        // alors par l'infobulle, posée à la fin de cette fonction d'après le
+        // texte calculé plus bas.
+        const poserInfobulle = () => badge.setAttribute('title', text.textContent);
+
         badge.classList.remove('bg-green-50', 'bg-red-50', 'bg-yellow-50', 'bg-orange-50');
         dot.classList.remove('bg-green-500', 'bg-red-500', 'bg-yellow-500', 'bg-orange-500');
         text.classList.remove('text-green-700', 'text-red-700', 'text-yellow-700', 'text-orange-700');
@@ -2586,6 +2823,7 @@ class PayloopApp {
             dot.classList.add('bg-orange-500');
             text.classList.add('text-orange-700');
             text.textContent = payloopTF('dash.sync.failed_badge', stats.enEchec);
+            poserInfobulle();
             return;
         }
 
@@ -2594,16 +2832,19 @@ class PayloopApp {
             dot.classList.add('bg-red-500');
             text.classList.add('text-red-700');
             text.textContent = pendingCount > 0 ? `${payloopT('dash.offline')} (${pendingCount} ${payloopT('dash.pending_label')})` : payloopT('dash.offline');
+            poserInfobulle();
         } else if (pendingCount > 0) {
             badge.classList.add('bg-yellow-50');
             dot.classList.add('bg-yellow-500');
             text.classList.add('text-yellow-700');
             text.textContent = `${payloopT('dash.syncing')} (${pendingCount})`;
+            poserInfobulle();
         } else {
             badge.classList.add('bg-green-50');
             dot.classList.add('bg-green-500');
             text.classList.add('text-green-700');
             text.textContent = payloopT('dash.online');
+            poserInfobulle();
         }
     }
 
@@ -2713,6 +2954,9 @@ class PayloopApp {
             item.addEventListener('click', () => {
                 const view = item.dataset.view;
                 if (view) this.showView(view);
+                // Sur téléphone le menu recouvre l'écran : le laisser ouvert
+                // masquerait la vue qu'on vient de demander.
+                fermerMenu();
             });
         });
 
@@ -2952,7 +3196,7 @@ class PayloopApp {
                             <i data-lucide="${activity.type === 'invoice' ? 'file-text' : 'dollar-sign'}" class="w-4 h-4 ${activity.type === 'invoice' ? 'text-blue-600' : 'text-green-600'}"></i>
                         </div>
                         <div>
-                            <p class="text-sm font-medium">${activity.text}</p>
+                            <p class="text-sm font-medium">${echapper(activity.text)}</p>
                             <p class="text-xs text-gray-500">${this.formatDate(activity.date)}</p>
                         </div>
                     </div>
@@ -2970,26 +3214,81 @@ class PayloopApp {
         const tbody = document.getElementById('clients-table');
         if (!tbody) return;
 
-        if (this.data.clients.length === 0) {
+        // Les archivés ne s'affichent qu'à la demande. Ils restent chargés :
+        // les anciennes factures doivent pouvoir nommer leur client.
+        const visibles = this.afficherClientsArchives
+            ? this.data.clients
+            : this.data.clients.filter(c => !c.archive);
+
+        const archives = this.data.clients.filter(c => c.archive).length;
+        const bascule = document.getElementById('clients-bascule-archives');
+        if (bascule) {
+            bascule.classList.toggle('hidden', archives === 0);
+            bascule.textContent = payloopTF(
+                this.afficherClientsArchives ? 'dash.cli.masquer_archives' : 'dash.cli.voir_archives',
+                archives);
+        }
+
+        if (visibles.length === 0) {
             tbody.innerHTML = `<tr><td colspan="5" class="px-6 py-4 text-center text-gray-500">${payloopT('dash.cli.empty')}</td></tr>`;
             return;
         }
 
-        tbody.innerHTML = this.data.clients.map(client => `
-            <tr>
-                <td class="px-6 py-4 font-medium">${client.name}</td>
-                <td class="px-6 py-4">${client.email || '-'}</td>
-                <td class="px-6 py-4">${client.phone || '-'}</td>
+        tbody.innerHTML = visibles.map(client => `
+            <tr class="${client.archive ? 'bg-gray-50 text-gray-500' : ''}">
+                <td class="px-6 py-4 font-medium">
+                    ${echapper(client.name)}
+                    ${client.archive ? `<span class="ml-2 text-xs px-2 py-0.5 border border-gray-300 text-gray-600">${payloopT('dash.cli.badge_archive')}</span>` : ''}
+                    ${client.niu ? `<span class="ml-2 text-xs text-gray-500">${echapper(client.niu)}</span>` : ''}
+                </td>
+                <td class="px-6 py-4">${echapper(client.email || '-')}</td>
+                <td class="px-6 py-4">${echapper(client.phone || '-')}</td>
                 <td class="px-6 py-4 font-bold">${this.formatCurrency(client.totalRevenue)}</td>
                 <td class="px-6 py-4">
-                    <button onclick="app.deleteItem('clients', ${client.id})" class="text-red-600 hover:text-red-800">
-                        <i data-lucide="trash-2" class="w-4 h-4"></i>
-                    </button>
+                    <div class="flex items-center gap-3">
+                        <button onclick="app.archiverClient(${client.id}, ${!client.archive})"
+                                class="text-gray-500 hover:text-gray-800"
+                                title="${payloopT(client.archive ? 'dash.cli.action_desarchiver' : 'dash.cli.action_archiver')}">
+                            <i data-lucide="${client.archive ? 'archive-restore' : 'archive'}" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="app.supprimerClient(${client.id})" class="text-red-600 hover:text-red-800"
+                                title="${payloopT('dash.cli.action_supprimer')}">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
                 </td>
             </tr>
         `).join('');
 
         lucide.createIcons();
+    }
+
+    /** Affiche ou masque les clients archivés. */
+    basculerClientsArchives() {
+        this.afficherClientsArchives = !this.afficherClientsArchives;
+        this.updateClientsTable();
+    }
+
+    /**
+     * Supprime un client, avec confirmation.
+     *
+     * Le bouton n'en demandait aucune : un clic de travers sur la corbeille
+     * effaçait le client — et, avant le correctif en base, toutes ses factures
+     * avec lui. Le serveur refuse désormais de supprimer un client facturé ;
+     * on le dit ici avant même de l'appeler, pour proposer l'archivage.
+     */
+    async supprimerClient(id) {
+        const client = this.data.clients.find(c => c.id == id);
+        if (!client) return;
+
+        if (client.invoiceCount > 0) {
+            this.showNotification(
+                payloopTF('dash.cli.refus_suppression', client.invoiceCount), 'warning');
+            return;
+        }
+        if (!confirm(payloopTF('dash.cli.confirmer_suppression', client.name))) return;
+
+        await this.deleteItem('clients', id);
     }
 
     updateProductsTable() {
@@ -3038,9 +3337,9 @@ class PayloopApp {
             const categoryLabel = categoryKey ? payloopT(categoryKey) : product.category;
 
             return `
-                <tr data-category="${product.category}">
-                    <td class="px-6 py-4 font-medium">${product.name}</td>
-                    <td class="px-6 py-4">${categoryLabel}</td>
+                <tr data-category="${echapper(product.category)}">
+                    <td class="px-6 py-4 font-medium">${echapper(product.name)}</td>
+                    <td class="px-6 py-4">${echapper(categoryLabel)}</td>
                     <td class="px-6 py-4">${this.formatCurrency(product.price)}</td>
                     <td class="px-6 py-4">${hasStock ? stock : 'N/A'}</td>
                     <td class="px-6 py-4">${value}</td>
@@ -3116,10 +3415,10 @@ class PayloopApp {
             return `
                 <tr>
                     <td class="px-6 py-4 font-mono text-sm">
-                        ${invoice.number}
+                        ${echapper(invoice.number)}
                         ${invoice.pendingSync ? `<i data-lucide="clock" class="w-3 h-3 inline-block text-yellow-600 ml-1" title="${payloopT('dash.sync_pending_title')}"></i>` : ''}
                     </td>
-                    <td class="px-6 py-4">${client?.name || payloopT('dash.inv.deleted_client')}</td>
+                    <td class="px-6 py-4">${echapper(client?.name || payloopT('dash.inv.deleted_client'))}</td>
                     <td class="px-6 py-4">${this.formatCurrency(invoice.subtotal)}</td>
                     <td class="px-6 py-4">${this.formatCurrency(invoice.tax)}</td>
                     <td class="px-6 py-4 font-bold">${this.formatCurrency(invoice.total)}</td>
@@ -3140,7 +3439,7 @@ class PayloopApp {
                             <button onclick="ouvrirPdf('${invoice.id}', false)" class="text-green-600 hover:text-green-800" title="${payloopT('dash.inv.action_pdf')}">
                                 <i data-lucide="file-text" class="w-4 h-4"></i>
                             </button>
-                            <button onclick="ouvrirPdf('${invoice.id}', true, '${invoice.number}')" class="text-green-600 hover:text-green-800" title="${payloopT('dash.inv.action_download')}">
+                            <button onclick="ouvrirPdf('${invoice.id}', true, '${echapper(invoice.number)}')" class="text-green-600 hover:text-green-800" title="${payloopT('dash.inv.action_download')}">
                                 <i data-lucide="download" class="w-4 h-4"></i>
                             </button>`}
                             <button onclick="app.deleteItem('invoices', '${invoice.id}')" class="text-red-600 hover:text-red-800" title="${payloopT('dash.inv.action_delete')}">
@@ -3186,10 +3485,10 @@ class PayloopApp {
             return `
                 <tr>
                     <td class="px-6 py-4">${this.formatDate(payment.date)}</td>
-                    <td class="px-6 py-4 font-mono text-sm">${invoice?.number || payloopT('dash.pay.deleted_invoice')}</td>
-                    <td class="px-6 py-4">${client?.name || payloopT('dash.unknown_client')}</td>
+                    <td class="px-6 py-4 font-mono text-sm">${echapper(invoice?.number || payloopT('dash.pay.deleted_invoice'))}</td>
+                    <td class="px-6 py-4">${echapper(client?.name || payloopT('dash.unknown_client'))}</td>
                     <td class="px-6 py-4 font-bold">${this.formatCurrency(payment.amount)}</td>
-                    <td class="px-6 py-4">${methodLabel}</td>
+                    <td class="px-6 py-4">${echapper(methodLabel)}</td>
                     <td class="px-6 py-4">
                         <button onclick="app.deleteItem('payments', ${payment.id})" class="text-red-600 hover:text-red-800">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -3208,7 +3507,7 @@ class PayloopApp {
         clientSelects.forEach(select => {
             select.innerHTML = `<option value="">${payloopT('dash.inv.select_client_placeholder')}</option>` +
                 this.data.clients.map(client =>
-                    `<option value="${client.id}">${client.name}</option>`
+                    `<option value="${client.id}">${echapper(client.name)}</option>`
                 ).join('');
         });
 
@@ -3217,7 +3516,7 @@ class PayloopApp {
         productSelects.forEach(select => {
             select.innerHTML = `<option value="">${payloopT('dash.inv.select_product_placeholder')}</option>` +
                 this.data.products.map(product =>
-                    `<option value="${product.id}" data-price="${product.price}">${product.name}</option>`
+                    `<option value="${product.id}" data-price="${product.price}">${echapper(product.name)}</option>`
                 ).join('');
         });
 
@@ -3228,7 +3527,7 @@ class PayloopApp {
             select.innerHTML = `<option value="">${payloopT('dash.pay.select_invoice_placeholder')}</option>` +
                 unpaidInvoices.map(invoice => {
                     const client = this.data.clients.find(c => c.id == invoice.clientId);
-                    return `<option value="${invoice.id}">${invoice.number} - ${client?.name} (${this.formatCurrency(invoice.total)})</option>`;
+                    return `<option value="${invoice.id}">${echapper(invoice.number)} - ${echapper(client?.name)} (${this.formatCurrency(invoice.total)})</option>`;
                 }).join('');
         });
     }
@@ -3428,7 +3727,7 @@ class PayloopApp {
             return `
                 <div class="flex items-center justify-between py-3 border-b last:border-b-0">
                     <div>
-                        <div class="font-medium">${entry.fileName || payloopT('dash.mig.file_fallback')}</div>
+                        <div class="font-medium">${echapper(entry.fileName || payloopT('dash.mig.file_fallback'))}</div>
                         <div class="text-sm text-gray-500">${typeLabel} · ${dateLabel}</div>
                     </div>
                     <div class="text-sm text-green-700 font-medium">${payloopTF('dash.mig.items_imported_suffix', entry.itemsImported)}</div>
@@ -3733,9 +4032,9 @@ class PayloopApp {
             <div class="grid grid-cols-2 gap-4 mb-6">
                 <div>
                     <h3 class="font-semibold">${payloopT('dash.inv.print_client_label')}</h3>
-                    <p>${client?.name || payloopT('dash.unknown_client')}</p>
-                    <p>${client?.email || ''}</p>
-                    <p>${client?.phone || ''}</p>
+                    <p>${echapper(client?.name || payloopT('dash.unknown_client'))}</p>
+                    <p>${echapper(client?.email || '')}</p>
+                    <p>${echapper(client?.phone || '')}</p>
                 </div>
                 <div class="text-right">
                     <p><strong>${payloopT('dash.inv.print_date_label')}</strong> ${this.formatDate(invoice.createdAt)}</p>
@@ -3760,7 +4059,7 @@ class PayloopApp {
             const product = this.data.products.find(p => p.id == item.productId);
             invoiceHtml += `
                 <tr>
-                    <td class="border border-gray-300 px-4 py-2">${product?.name || payloopT('dash.inv.deleted_product')}</td>
+                    <td class="border border-gray-300 px-4 py-2">${echapper(product?.name || payloopT('dash.inv.deleted_product'))}</td>
                     <td class="border border-gray-300 px-4 py-2 text-right">${item.quantity}</td>
                     <td class="border border-gray-300 px-4 py-2 text-right">${this.formatCurrency(item.price)}</td>
                     <td class="border border-gray-300 px-4 py-2 text-right">${this.formatCurrency(item.quantity * item.price)}</td>
@@ -3888,7 +4187,7 @@ function addInvoiceItem() {
         <select name="productId" class="border border-gray-300 rounded px-2 py-1" onchange="updateItemPrice(this)">
             <option value="">${payloopT('dash.inv.select_product_placeholder')}</option>
             ${app.data.products.map(product =>
-                `<option value="${product.id}" data-price="${product.price}">${product.name}</option>`
+                `<option value="${product.id}" data-price="${product.price}">${echapper(product.name)}</option>`
             ).join('')}
         </select>
         <input type="number" name="quantity" placeholder="${payloopT('dash.inv.qty_placeholder')}" min="1" value="1" class="border border-gray-300 rounded px-2 py-1" onchange="calculateItemTotal(this)">
@@ -4185,7 +4484,7 @@ function viewStockAlerts() {
     if (lowStockProducts.length > 0) {
         alertMessage += payloopT('dash.stk.alert_low_stock_header') + '\n';
         lowStockProducts.forEach(product => {
-            alertMessage += `• ${product.name}: ${payloopTF('dash.stk.alert_remaining', product.stock)}\n`;
+            alertMessage += `• ${echapper(product.name)}: ${payloopTF('dash.stk.alert_remaining', product.stock)}\n`;
         });
         alertMessage += '\n';
     }
@@ -4193,7 +4492,7 @@ function viewStockAlerts() {
     if (outOfStockProducts.length > 0) {
         alertMessage += payloopT('dash.stk.alert_out_of_stock_header') + '\n';
         outOfStockProducts.forEach(product => {
-            alertMessage += `• ${product.name}: ${payloopT('dash.stk.stat_out_sub')}\n`;
+            alertMessage += `• ${echapper(product.name)}: ${payloopT('dash.stk.stat_out_sub')}\n`;
         });
     }
 
@@ -4451,7 +4750,7 @@ async function cleanupData() {
     const seen = new Set();
     const duplicates = [];
     app.data.clients.forEach(client => {
-        const key = `${client.name}|${client.email || ''}`;
+        const key = `${echapper(client.name)}|${client.email || ''}`;
         if (seen.has(key)) {
             duplicates.push(client);
         } else {
@@ -4889,7 +5188,7 @@ window.payloopOnLangChange = function (lang) {
             const container = document.getElementById(containerId);
             if (!container) return;
             if (user.avatar_data) {
-                container.innerHTML = `<img src="${user.avatar_data}" class="w-full h-full object-cover" alt="${payloopT('dash.prof.avatar_alt')}">`;
+                container.innerHTML = `<img src="${echapper(user.avatar_data)}" class="w-full h-full object-cover" alt="${payloopT('dash.prof.avatar_alt')}">`;
             } else {
                 const letter = (user.first_name || user.email || 'U').charAt(0).toUpperCase();
                 container.innerHTML = `<span id="${letterId}" class="text-white font-medium">${letter}</span>`;
