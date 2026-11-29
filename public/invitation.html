@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="inv.meta_title">Rejoindre une équipe - PayLoop</title>
+    <link rel="icon" type="image/png" href="/images/icon-favicon-192.png">
+    <link rel="apple-touch-icon" href="/images/icon-192.png">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#111827">
+    <link rel="stylesheet" href="/fonts/plus-jakarta-sans/plus-jakarta-sans.css">
+    <link rel="stylesheet" href="/vendor/tailwind.css">
+    <link rel="stylesheet" href="/vendor/registre.css">
+    <style>
+        body, .font-sans { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .lang-btn { color: #9ca3af; transition: color .15s; }
+        .lang-btn.lang-active { background: #fff; color: #111827; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+        .lang-btn:not(.lang-active):hover { color: #4b5563; }
+        @keyframes tourne { to { transform: rotate(360deg); } }
+        .tourne { animation: tourne 1s linear infinite; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="fixed top-4 right-4 inline-flex items-center bg-gray-100 border border-gray-200 rounded-full p-1 text-xs font-medium">
+        <button id="lang-btn-fr" onclick="setLang('fr')" class="lang-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full">
+            <svg width="16" height="16" viewBox="0 0 20 20" class="rounded-sm"><rect width="20" height="20" fill="#fff"/><rect width="6.67" height="20" fill="#002654"/><rect x="13.33" width="6.67" height="20" fill="#ED2939"/></svg>
+            <span>FR</span>
+        </button>
+        <button id="lang-btn-en" onclick="setLang('en')" class="lang-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full">
+            <svg width="16" height="16" viewBox="0 0 20 20" class="rounded-sm"><rect width="20" height="20" fill="#012169"/><path d="M0,0 L20,20 M20,0 L0,20" stroke="#fff" stroke-width="4"/><path d="M0,0 L20,20 M20,0 L0,20" stroke="#C8102E" stroke-width="2"/><path d="M10,0 V20 M0,10 H20" stroke="#fff" stroke-width="6"/><path d="M10,0 V20 M0,10 H20" stroke="#C8102E" stroke-width="3.6"/></svg>
+            <span>EN</span>
+        </button>
+    </div>
+
+    <div class="min-h-screen flex items-center justify-center py-12 px-4">
+        <div class="max-w-md w-full">
+            <div class="text-center mb-8">
+                <img src="/images/icon-favicon-192.png" alt="PayLoop" class="mx-auto h-12 w-auto mb-4 filter brightness-0">
+                <h1 class="text-3xl font-bold text-gray-900">PayLoop</h1>
+            </div>
+
+            <div class="bg-white py-10 px-6 shadow rounded-lg">
+
+                <!-- Vérification du lien -->
+                <div id="etat-attente" class="text-center">
+                    <svg class="tourne mx-auto h-10 w-10 text-green-600 mb-5" fill="none" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.2"></circle>
+                        <path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path>
+                    </svg>
+                    <p class="text-gray-600" data-i18n="inv.en_cours">Vérification de votre invitation…</p>
+                </div>
+
+                <!-- Choix du mot de passe -->
+                <div id="etat-formulaire" class="hidden">
+                    <h2 class="text-xl font-semibold text-gray-900 mb-1" data-i18n="inv.titre">Choisissez votre mot de passe</h2>
+                    <p id="inv-contexte" class="text-sm text-gray-600 mb-1"></p>
+                    <p id="inv-email" class="text-sm text-gray-500 mb-6"></p>
+
+                    <!-- novalidate : la validation native s'affiche dans la langue
+                         du navigateur, pas dans celle de la page, et disparaît au
+                         premier clic. Les messages ci-dessous sont traduits et
+                         restent affichés. -->
+                    <form id="inv-form" autocomplete="off" novalidate>
+                        <label for="inv-mdp" class="block text-sm font-medium text-gray-700 mb-1" data-i18n="inv.mdp_label">Mot de passe</label>
+                        <input id="inv-mdp" type="password" minlength="6" required autocomplete="new-password"
+                               class="block w-full border border-gray-300 rounded-lg px-3 py-2 mb-1">
+                        <p class="text-xs text-gray-500 mb-4" data-i18n="inv.mdp_aide">Au moins 6 caractères.</p>
+
+                        <label for="inv-mdp2" class="block text-sm font-medium text-gray-700 mb-1" data-i18n="inv.mdp2_label">Confirmez le mot de passe</label>
+                        <input id="inv-mdp2" type="password" minlength="6" required autocomplete="new-password"
+                               class="block w-full border border-gray-300 rounded-lg px-3 py-2 mb-4">
+
+                        <label class="flex items-center gap-2 text-sm text-gray-600 mb-5 cursor-pointer">
+                            <input id="inv-voir" type="checkbox" class="rounded border-gray-300">
+                            <span data-i18n="inv.voir">Afficher les mots de passe</span>
+                        </label>
+
+                        <p id="inv-erreur" class="hidden text-sm text-red-700 mb-4"></p>
+
+                        <button id="inv-bouton" type="submit"
+                                class="w-full bg-green-600 text-white py-3 rounded-lg font-medium hover:bg-green-700 disabled:opacity-60"
+                                data-i18n="inv.valider">Enregistrer et rejoindre</button>
+                    </form>
+
+                    <p class="text-xs text-gray-500 mt-5 pt-5 border-t border-gray-200" data-i18n="inv.note">
+                        Ce mot de passe n'est connu que de vous. Ce que vous enregistrerez dans PayLoop portera votre nom.
+                    </p>
+                </div>
+
+                <!-- Compte prêt -->
+                <div id="etat-succes" class="hidden text-center">
+                    <div class="mx-auto h-14 w-14 rounded-full bg-green-100 flex items-center justify-center mb-5">
+                        <svg class="h-7 w-7 text-green-600" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+                        </svg>
+                    </div>
+                    <h2 class="text-xl font-semibold text-gray-900 mb-2" data-i18n="inv.succes_titre">Votre accès est prêt</h2>
+                    <p class="text-gray-600 mb-6" data-i18n="inv.succes_texte">Connectez-vous avec votre adresse email et le mot de passe que vous venez de choisir.</p>
+                    <a href="/login.html" class="inline-block w-full bg-green-600 text-white py-3 rounded-lg font-medium hover:bg-green-700" data-i18n="inv.aller_connexion">Se connecter</a>
+                </div>
+
+                <!-- Lien inutilisable -->
+                <div id="etat-echec" class="hidden text-center">
+                    <div class="mx-auto h-14 w-14 rounded-full bg-amber-100 flex items-center justify-center mb-5">
+                        <svg class="h-7 w-7 text-amber-600" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path>
+                        </svg>
+                    </div>
+                    <h2 class="text-xl font-semibold text-gray-900 mb-2" data-i18n="inv.echec_titre">Invitation inutilisable</h2>
+                    <p id="echec-message" class="text-gray-600 mb-6"></p>
+                    <a href="/login.html" class="inline-block text-sm text-gray-500 hover:text-gray-700 underline" data-i18n="inv.retour_connexion">Aller à la connexion</a>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+    window.PAYLOOP_I18N = {
+      fr: {
+        'inv.meta_title': 'Rejoindre une équipe - PayLoop',
+        'inv.en_cours': 'Vérification de votre invitation…',
+        'inv.titre': 'Choisissez votre mot de passe',
+        'inv.contexte': '{0} vous a ouvert un accès à PayLoop.',
+        'inv.mdp_label': 'Mot de passe',
+        'inv.mdp_aide': 'Au moins 6 caractères.',
+        'inv.mdp2_label': 'Confirmez le mot de passe',
+        'inv.voir': 'Afficher les mots de passe',
+        'inv.valider': 'Enregistrer et rejoindre',
+        'inv.envoi': 'Enregistrement…',
+        'inv.note': 'Ce mot de passe n\'est connu que de vous. Ce que vous enregistrerez dans PayLoop portera votre nom.',
+        'inv.succes_titre': 'Votre accès est prêt',
+        'inv.succes_texte': 'Connectez-vous avec votre adresse email et le mot de passe que vous venez de choisir.',
+        'inv.aller_connexion': 'Se connecter',
+        'inv.echec_titre': 'Invitation inutilisable',
+        'inv.retour_connexion': 'Aller à la connexion',
+        'inv.err_court': 'Le mot de passe doit contenir au moins 6 caractères.',
+        'inv.err_different': 'Les deux mots de passe ne sont pas identiques.',
+        'inv.err_sans_jeton': 'Ce lien est incomplet. Ouvrez celui reçu par email, sans le modifier.',
+        'inv.err_invalide': 'Ce lien est invalide ou a déjà servi. Si vous avez déjà choisi votre mot de passe, connectez-vous.',
+        'inv.err_expire': 'Cette invitation a expiré. Demandez au responsable du compte de vous en renvoyer une.',
+        'inv.err_retire': 'Cet accès a été retiré par le responsable du compte.',
+        'inv.err_reseau': 'Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.'
+      },
+      en: {
+        'inv.meta_title': 'Join a team - PayLoop',
+        'inv.en_cours': 'Checking your invitation…',
+        'inv.titre': 'Choose your password',
+        'inv.contexte': '{0} has given you access to PayLoop.',
+        'inv.mdp_label': 'Password',
+        'inv.mdp_aide': 'At least 6 characters.',
+        'inv.mdp2_label': 'Confirm password',
+        'inv.voir': 'Show passwords',
+        'inv.valider': 'Save and join',
+        'inv.envoi': 'Saving…',
+        'inv.note': 'Only you will know this password. Whatever you record in PayLoop will carry your name.',
+        'inv.succes_titre': 'Your access is ready',
+        'inv.succes_texte': 'Sign in with your email address and the password you just chose.',
+        'inv.aller_connexion': 'Sign in',
+        'inv.echec_titre': 'Invitation unusable',
+        'inv.retour_connexion': 'Go to sign in',
+        'inv.err_court': 'The password must be at least 6 characters.',
+        'inv.err_different': 'The two passwords do not match.',
+        'inv.err_sans_jeton': 'This link is incomplete. Open the one you received by email, unchanged.',
+        'inv.err_invalide': 'This link is invalid or has already been used. If you have already chosen your password, sign in.',
+        'inv.err_expire': 'This invitation has expired. Ask the account owner to send you a new one.',
+        'inv.err_retire': 'This access was withdrawn by the account owner.',
+        'inv.err_reseau': 'Could not reach the server. Check your connection and try again.'
+      }
+    };
+    </script>
+    <script src="/i18n.js"></script>
+
+    <script>
+        const API_URL = 'https://payloop-api-production.up.railway.app/api';
+        const jeton = new URLSearchParams(location.search).get('token');
+
+        const montrer = (id) => {
+            ['etat-attente', 'etat-formulaire', 'etat-succes', 'etat-echec']
+                .forEach(e => document.getElementById(e).classList.toggle('hidden', e !== id));
+        };
+
+        function echouer(cle) {
+            document.getElementById('echec-message').textContent = payloopT(cle);
+            montrer('etat-echec');
+        }
+
+        // Le motif renvoyé par le serveur décide du message : « expiré » et
+        // « déjà utilisé » n'appellent pas la même suite pour l'invité.
+        const MOTIFS = {
+            JETON_EXPIRE: 'inv.err_expire',
+            JETON_INVALIDE: 'inv.err_invalide',
+            DEJA_UTILISE: 'inv.err_invalide',
+            COMPTE_DESACTIVE: 'inv.err_retire'
+        };
+
+        document.getElementById('inv-voir').addEventListener('change', (e) => {
+            const type = e.target.checked ? 'text' : 'password';
+            document.getElementById('inv-mdp').type = type;
+            document.getElementById('inv-mdp2').type = type;
+        });
+
+        document.getElementById('inv-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const mdp = document.getElementById('inv-mdp').value;
+            const mdp2 = document.getElementById('inv-mdp2').value;
+            const erreur = document.getElementById('inv-erreur');
+            const bouton = document.getElementById('inv-bouton');
+
+            const dire = (cle) => {
+                erreur.textContent = payloopT(cle);
+                erreur.classList.remove('hidden');
+            };
+            erreur.classList.add('hidden');
+
+            if (mdp.length < 6) return dire('inv.err_court');
+            if (mdp !== mdp2) return dire('inv.err_different');
+
+            bouton.disabled = true;
+            bouton.textContent = payloopT('inv.envoi');
+            try {
+                const r = await fetch(`${API_URL}/auth/definir-mot-de-passe`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token: jeton, password: mdp })
+                });
+                const d = await r.json().catch(() => ({}));
+
+                if (r.ok) return montrer('etat-succes');
+
+                // Un lien devenu inutilisable pendant la saisie sort du
+                // formulaire : réessayer n'y changerait rien.
+                if (MOTIFS[d.code]) return echouer(MOTIFS[d.code]);
+
+                dire('inv.err_invalide');
+                if (d.error) erreur.textContent = d.error;
+            } catch (err) {
+                dire('inv.err_reseau');
+            } finally {
+                bouton.disabled = false;
+                bouton.textContent = payloopT('inv.valider');
+            }
+        });
+
+        (async () => {
+            if (!jeton) return echouer('inv.err_sans_jeton');
+
+            try {
+                const r = await fetch(`${API_URL}/auth/invitation/${encodeURIComponent(jeton)}`);
+                const d = await r.json().catch(() => ({}));
+
+                if (!r.ok) return echouer(MOTIFS[d.code] || 'inv.err_invalide');
+
+                document.getElementById('inv-contexte').textContent =
+                    payloopTF('inv.contexte', d.entreprise || 'Votre entreprise');
+                document.getElementById('inv-email').textContent = d.email || '';
+                montrer('etat-formulaire');
+                document.getElementById('inv-mdp').focus();
+
+            } catch (e) {
+                echouer('inv.err_reseau');
+            }
+        })();
+    </script>
+</body>
+</html>

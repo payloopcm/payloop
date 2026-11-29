@@ -1113,6 +1113,59 @@
                 </button>
             </div>
         </form>
+
+        <!-- ------------------------------------------- collaborateurs -->
+        <!-- Hors du formulaire : ces actions partent seules, elles ne doivent
+             pas dépendre de l'enregistrement de la fiche entreprise. -->
+        <div class="border-t border-gray-200 pt-5 mt-8">
+            <div class="flex items-center justify-between mb-1">
+                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500"
+                   data-i18n="dash.team.section">Collaborateurs</p>
+                <button type="button" id="btn-inviter" onclick="ouvrirInvitation()"
+                        class="hidden text-sm font-medium text-blue-600 hover:text-blue-800"
+                        data-i18n="dash.team.invite">Inviter quelqu'un</button>
+            </div>
+            <p class="text-xs text-gray-500 mb-4" data-i18n="dash.team.hint">
+                Chacun son identifiant. Les factures, encaissements et relances portent le nom de celui qui les a saisis.
+            </p>
+
+            <div id="form-invitation" class="hidden border border-gray-200 p-4 mb-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium text-gray-700" data-i18n="dash.team.field_email">Adresse email</label>
+                        <input type="email" id="invite-email" autocomplete="off"
+                               class="mt-1 block w-full border border-gray-300 rounded-lg px-3 py-2"
+                               placeholder="marie@autorent.cm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700" data-i18n="dash.team.field_prenom">Prénom</label>
+                        <input type="text" id="invite-prenom" class="mt-1 block w-full border border-gray-300 rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700" data-i18n="dash.team.field_nom">Nom</label>
+                        <input type="text" id="invite-nom" class="mt-1 block w-full border border-gray-300 rounded-lg px-3 py-2">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium text-gray-700" data-i18n="dash.team.field_role">Rôle</label>
+                        <select id="invite-role" class="mt-1 block w-full border border-gray-300 rounded-lg px-3 py-2">
+                            <option value="membre" data-i18n="dash.team.role_membre">Collaborateur — saisit et consulte</option>
+                            <option value="proprietaire" data-i18n="dash.team.role_proprietaire">Propriétaire — gère aussi les accès</option>
+                        </select>
+                    </div>
+                </div>
+                <p id="invite-message" class="hidden text-sm mt-3"></p>
+                <div class="flex gap-2 mt-4">
+                    <button type="button" id="invite-envoyer" onclick="envoyerInvitation()"
+                            class="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 disabled:opacity-60"
+                            data-i18n="dash.team.send">Envoyer l'invitation</button>
+                    <button type="button" onclick="fermerInvitation()"
+                            class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                            data-i18n="dash.team.cancel">Annuler</button>
+                </div>
+            </div>
+
+            <div id="liste-collaborateurs" class="space-y-2"></div>
+        </div>
     </div>
 </div>
 
@@ -1456,7 +1509,13 @@ async function apiRequest(path, options = {}) {
         // panneau qui lui montre ses saisies en attente partirait avec elle,
         // juste au moment où il a besoin de les voir.
         if (options.sansRedirection) {
-            throw new ErreurApi('Session expirée', res.status);
+            // Le motif du serveur est conservé : une 403 ne veut pas toujours
+            // dire « session expirée ». Elle dit aussi « réservé au
+            // propriétaire » ou « accès retiré », et l'écran qui l'affiche doit
+            // pouvoir le répéter à l'utilisateur. La synchronisation hors-ligne,
+            // elle, ne regarde que le code HTTP (voir classerErreurSync).
+            const corps = await res.json().catch(() => ({}));
+            throw new ErreurApi(corps.error || 'Session expirée', res.status, corps);
         }
         localStorage.removeItem('token');
         localStorage.removeItem('user');
@@ -3470,14 +3529,20 @@ class PayloopApp {
 
         const notification = document.createElement('div');
         notification.className = `border-l-4 p-4 rounded shadow-lg ${colors[type]}`;
+
+        // Le message est posé en texte, jamais en HTML : il contient parfois
+        // une valeur saisie par l'utilisateur (une adresse email, un nom de
+        // client) ou renvoyée par le serveur. Le reste du gabarit, lui, est
+        // écrit ici et peut rester du HTML.
         notification.innerHTML = `
             <div class="flex justify-between items-center">
-                <span>${message}</span>
+                <span class="notification-message"></span>
                 <button onclick="this.parentElement.parentElement.remove()" class="ml-4 text-current opacity-50 hover:opacity-100">
                     <i data-lucide="x" class="w-4 h-4"></i>
                 </button>
             </div>
         `;
+        notification.querySelector('.notification-message').textContent = message;
 
         container.appendChild(notification);
         lucide.createIcons();
@@ -4614,6 +4679,14 @@ window.payloopOnLangChange = function (lang) {
     // langue, il faut le redessiner.
     if (document.querySelector('#settings-modal.active')) {
         rafraichirConformite();
+        // Les lignes de l'équipe sont construites en JavaScript, avec des
+        // libellés traduits au moment du dessin : elles resteraient dans
+        // l'ancienne langue sans ce redessin.
+        if (typeof dessinerCollaborateurs === 'function' && equipe.length) {
+            const moi = monIdentifiant();
+            const m = equipe.find(x => x.id === moi);
+            dessinerCollaborateurs(Boolean(m && m.role === 'proprietaire'));
+        }
     }
     // Le nom affiché dans la barre du haut (ex : "Ibrahim Lamaro") n'est pas un texte traduit,
     // donc on le redessine avec les vraies données de l'utilisateur pour ne pas le remplacer
@@ -4894,6 +4967,7 @@ window.payloopOnLangChange = function (lang) {
             toggleTaxRateField();
             document.getElementById('settings-modal').classList.add('active');
             rafraichirConformite();
+            chargerCollaborateurs();
         }
 
         /**
@@ -4938,6 +5012,238 @@ window.payloopOnLangChange = function (lang) {
 
         function closeSettingsModal() {
             document.getElementById('settings-modal').classList.remove('active');
+        }
+
+        // ===================================================================
+        // COLLABORATEURS
+        //
+        // Toutes les requêtes partent avec sansRedirection : /membres répond
+        // 403 quand un collaborateur tente de gérer les accès, et apiRequest
+        // déconnecte sur 403. Sans ce drapeau, cliquer sur un bouton interdit
+        // mettrait l'utilisateur dehors au lieu de lui dire non.
+        // ===================================================================
+
+        let equipe = [];
+
+        /** Mon identifiant, lu dans le jeton — pas un secret pour qui le porte. */
+        function monIdentifiant() {
+            try {
+                const charge = getToken().split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+                return JSON.parse(atob(charge)).userId;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        const dateCourte = (v) => {
+            if (!v) return null;
+            const d = new Date(v);
+            return isNaN(d) ? null : d.toLocaleDateString(getPayloopLang() === 'en' ? 'en-GB' : 'fr-FR');
+        };
+
+        async function chargerCollaborateurs() {
+            const zone = document.getElementById('liste-collaborateurs');
+            const bouton = document.getElementById('btn-inviter');
+            if (!zone) return;
+
+            fermerInvitation();
+            bouton.classList.add('hidden');
+            zone.textContent = payloopT('dash.team.chargement');
+
+            try {
+                const d = await apiRequest('/membres', { sansRedirection: true });
+                equipe = d.membres || [];
+                const moi = equipe.find(m => m.id === monIdentifiant());
+                const proprietaire = Boolean(moi && moi.role === 'proprietaire');
+                bouton.classList.toggle('hidden', !proprietaire);
+                dessinerCollaborateurs(proprietaire);
+            } catch (e) {
+                // La liste vient du serveur. Hors ligne, mieux vaut le dire que
+                // d'afficher une équipe vide, qui se lirait comme un retrait.
+                zone.textContent = payloopT('dash.team.indisponible');
+            }
+        }
+
+        function dessinerCollaborateurs(proprietaire) {
+            const zone = document.getElementById('liste-collaborateurs');
+            const moi = monIdentifiant();
+            zone.textContent = '';
+
+            // Construit en DOM plutôt qu'en innerHTML : ces lignes contiennent
+            // des noms et des adresses saisis par l'utilisateur.
+            const etiquette = (texte, classes) => {
+                const s = document.createElement('span');
+                s.className = 'text-xs px-2 py-0.5 border ' + classes;
+                s.textContent = texte;
+                return s;
+            };
+
+            const action = (texte, classes, surClic) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'text-xs font-medium ' + classes;
+                b.textContent = texte;
+                b.addEventListener('click', surClic);
+                return b;
+            };
+
+            for (const m of equipe) {
+                const ligne = document.createElement('div');
+                ligne.className = 'border border-gray-200 px-4 py-3' + (m.actif === false ? ' bg-gray-50' : '');
+
+                const haut = document.createElement('div');
+                haut.className = 'flex items-center flex-wrap gap-2';
+
+                const nom = document.createElement('span');
+                nom.className = 'text-sm font-medium text-gray-900';
+                nom.textContent = [m.first_name, m.last_name].filter(Boolean).join(' ').trim() || m.email;
+                haut.appendChild(nom);
+
+                if (m.id === moi) haut.appendChild(etiquette(payloopT('dash.team.vous'), 'border-gray-300 text-gray-600'));
+                if (m.role === 'proprietaire') haut.appendChild(etiquette(payloopT('dash.team.badge_proprietaire'), 'border-gray-900 text-gray-900'));
+                if (m.en_attente) haut.appendChild(etiquette(payloopT('dash.team.badge_attente'), 'border-amber-300 bg-amber-50 text-amber-800'));
+                if (m.actif === false) haut.appendChild(etiquette(payloopT('dash.team.badge_retire'), 'border-gray-300 bg-gray-100 text-gray-600'));
+                ligne.appendChild(haut);
+
+                const bas = document.createElement('p');
+                bas.className = 'text-xs text-gray-500 mt-0.5';
+                const derniere = dateCourte(m.derniere_connexion);
+                bas.textContent = m.email +
+                    (derniere ? ' · ' + payloopTF('dash.team.derniere_connexion', derniere)
+                              : (m.en_attente ? '' : ' · ' + payloopT('dash.team.jamais_connecte')));
+                ligne.appendChild(bas);
+
+                if (proprietaire && m.id !== moi) {
+                    const actions = document.createElement('div');
+                    actions.className = 'flex flex-wrap gap-4 mt-2';
+
+                    if (m.en_attente && m.actif !== false) {
+                        actions.appendChild(action(payloopT('dash.team.renvoyer'),
+                            'text-blue-600 hover:text-blue-800', () => renvoyerInvitation(m.id)));
+                    }
+                    if (m.actif === false) {
+                        actions.appendChild(action(payloopT('dash.team.retablir'),
+                            'text-green-700 hover:text-green-900', () => changerMembre(m.id, { actif: true })));
+                    } else {
+                        actions.appendChild(action(
+                            payloopT(m.role === 'proprietaire' ? 'dash.team.retrograder' : 'dash.team.promouvoir'),
+                            'text-gray-600 hover:text-gray-900',
+                            () => changerMembre(m.id, { role: m.role === 'proprietaire' ? 'membre' : 'proprietaire' })));
+                        actions.appendChild(action(payloopT('dash.team.retirer'),
+                            'text-red-700 hover:text-red-900', () => retirerAcces(m)));
+                    }
+                    ligne.appendChild(actions);
+                }
+
+                zone.appendChild(ligne);
+            }
+        }
+
+        function ouvrirInvitation() {
+            document.getElementById('form-invitation').classList.remove('hidden');
+            document.getElementById('btn-inviter').classList.add('hidden');
+            document.getElementById('invite-message').classList.add('hidden');
+            document.getElementById('invite-email').focus();
+        }
+
+        function fermerInvitation() {
+            const f = document.getElementById('form-invitation');
+            if (!f) return;
+            f.classList.add('hidden');
+            ['invite-email', 'invite-prenom', 'invite-nom'].forEach(id => {
+                const c = document.getElementById(id);
+                if (c) c.value = '';
+            });
+            const r = document.getElementById('invite-role');
+            if (r) r.value = 'membre';
+            document.getElementById('invite-message').classList.add('hidden');
+        }
+
+        function messageInvitation(texte, bon) {
+            const p = document.getElementById('invite-message');
+            p.textContent = texte;
+            p.className = 'text-sm mt-3 ' + (bon ? 'text-green-700' : 'text-red-700');
+            p.classList.remove('hidden');
+        }
+
+        async function envoyerInvitation() {
+            const email = document.getElementById('invite-email').value.trim();
+            const bouton = document.getElementById('invite-envoyer');
+
+            if (!email) {
+                messageInvitation(payloopT('dash.team.err_email'), false);
+                return;
+            }
+
+            bouton.disabled = true;
+            bouton.textContent = payloopT('dash.team.envoi');
+            try {
+                const d = await apiRequest('/membres', {
+                    method: 'POST',
+                    sansRedirection: true,
+                    body: JSON.stringify({
+                        email,
+                        first_name: document.getElementById('invite-prenom').value.trim(),
+                        last_name: document.getElementById('invite-nom').value.trim(),
+                        role: document.getElementById('invite-role').value,
+                        langue: getPayloopLang()
+                    })
+                });
+
+                fermerInvitation();
+                document.getElementById('btn-inviter').classList.remove('hidden');
+                await chargerCollaborateurs();
+
+                // Si l'email n'est pas parti, le dire : sinon le patron attend
+                // une réponse de Marie qui n'a jamais rien reçu.
+                app.showNotification(
+                    d.email_envoye ? payloopTF('dash.team.invitation_envoyee', email)
+                                   : payloopTF('dash.team.invitation_sans_email', email),
+                    d.email_envoye ? 'success' : 'warning');
+
+            } catch (e) {
+                messageInvitation(e.message || payloopT('dash.team.err_generique'), false);
+            } finally {
+                bouton.disabled = false;
+                bouton.textContent = payloopT('dash.team.send');
+            }
+        }
+
+        async function changerMembre(id, modification) {
+            try {
+                await apiRequest('/membres/' + id, {
+                    method: 'PATCH',
+                    sansRedirection: true,
+                    body: JSON.stringify(modification)
+                });
+                await chargerCollaborateurs();
+                app.showNotification(payloopT('dash.team.maj_ok'), 'success');
+            } catch (e) {
+                app.showNotification(e.message || payloopT('dash.team.err_generique'), 'error');
+            }
+        }
+
+        function retirerAcces(m) {
+            const qui = [m.first_name, m.last_name].filter(Boolean).join(' ').trim() || m.email;
+            // Retirer un accès ne supprime rien : ce que la personne a saisi
+            // reste à son nom. Le message le dit, pour éviter l'hésitation.
+            if (!confirm(payloopTF('dash.team.confirmer_retrait', qui))) return;
+            changerMembre(m.id, { actif: false });
+        }
+
+        async function renvoyerInvitation(id) {
+            try {
+                const d = await apiRequest('/membres/' + id + '/invitation', {
+                    method: 'POST',
+                    sansRedirection: true,
+                    body: JSON.stringify({ langue: getPayloopLang() })
+                });
+                app.showNotification(
+                    d.email_envoye ? payloopT('dash.team.renvoi_ok') : payloopT('dash.team.renvoi_sans_email'),
+                    d.email_envoye ? 'success' : 'warning');
+            } catch (e) {
+                app.showNotification(e.message || payloopT('dash.team.err_generique'), 'error');
+            }
         }
 
         // Affiche/masque le champ "Taux de TVA" selon que la TVA est activée ou non
