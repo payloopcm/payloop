@@ -339,70 +339,94 @@
         <!-- Dashboard View -->
         <div id="dashboard-view" class="view active">
             <div class="space-y-6">
-                <!-- Stats Cards -->
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-                    <div class="stat-card bg-white rounded-lg p-6 shadow-sm border">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <p class="text-gray-600 text-sm font-medium" data-i18n="dash.stat_revenue">Chiffre d'affaires</p>
-                                <p class="text-2xl font-bold text-gray-900 mt-2" id="total-revenue">0 FCFA</p>
-                                <div class="text-sm text-gray-500" data-i18n="dash.stat_revenue_sub">Ce mois</div>
-                            </div>
-                            <div class="p-3 rounded-full bg-slate-100">
-                                <i data-lucide="banknote" class="text-slate-700"></i>
-                            </div>
+
+                <!-- ========================================================
+                     À date : l'état des créances à l'instant présent.
+                     Le sélecteur de période plus bas ne s'y applique pas —
+                     l'encours du 2 décembre est l'encours du 2 décembre.
+                     ======================================================== -->
+                <div>
+                    <div class="flex items-baseline gap-3 mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wide text-gray-500" data-i18n="dash.pil.a_date">À date</span>
+                        <span class="text-xs text-gray-400" data-i18n="dash.pil.a_date_note">une photo de l'instant</span>
+                    </div>
+                    <div id="pil-stocks" class="flex flex-wrap gap-4"></div>
+                </div>
+
+                <!-- Balance âgée, en une bande -->
+                <div class="bg-white border border-gray-200 p-6">
+                    <div class="flex flex-wrap gap-3 items-baseline justify-between mb-4">
+                        <h3 class="text-base font-semibold" data-i18n="dash.pil.balance">Âge de vos créances</h3>
+                        <a href="#" onclick="app.showView('revue'); return false;" class="text-sm font-medium text-blue-600 hover:text-blue-800" data-i18n="dash.pil.voir_revue">Voir la revue détaillée</a>
+                    </div>
+                    <div id="pil-bande" class="flex w-full mb-4" style="height:14px"></div>
+                    <div id="pil-tranches" class="flex flex-wrap gap-5"></div>
+                </div>
+
+                <!-- À relancer + encaissements -->
+                <div class="flex flex-wrap gap-6">
+                    <div class="bg-white border border-gray-200" style="flex:999 1 520px;min-width:0">
+                        <div class="flex flex-wrap gap-3 items-baseline justify-between px-6 pt-5 pb-4 border-b border-gray-200">
+                            <h3 class="text-base font-semibold" data-i18n="dash.pil.a_relancer">À relancer aujourd'hui</h3>
+                            <span id="pil-relance-total" class="text-sm text-gray-600"></span>
+                        </div>
+                        <div class="overflow-x-auto cadre-tableau">
+                            <table class="w-full">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500" data-i18n="dash.pil.col_client">Client</th>
+                                        <th class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500" data-i18n="dash.pil.col_facture">Facture</th>
+                                        <th class="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500" data-i18n="dash.pil.col_solde">Solde</th>
+                                        <th class="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500" data-i18n="dash.pil.col_retard">Retard</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pil-relances"></tbody>
+                            </table>
                         </div>
                     </div>
 
-                    <div class="stat-card bg-white rounded-lg p-6 shadow-sm border">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <p class="text-gray-600 text-sm font-medium" data-i18n="dash.stat_paid_invoices">Factures payées</p>
-                                <p class="text-2xl font-bold text-gray-900 mt-2" id="paid-invoices-count">0</p>
-                                <div class="text-sm text-gray-500" data-i18n="dash.stat_total">Total</div>
-                            </div>
-                            <div class="p-3 rounded-full bg-slate-100">
-                                <i data-lucide="check-circle" class="text-slate-700"></i>
-                            </div>
+                    <div class="bg-white border border-gray-200 p-6" style="flex:1 1 300px;min-width:0">
+                        <div class="flex items-baseline gap-2 mb-3">
+                            <h3 class="text-base font-semibold" data-i18n="dash.pil.encaisse">Encaissé</h3>
+                            <span class="text-xs text-gray-400" data-i18n="dash.pil.sur_periode">sur la période</span>
                         </div>
-                    </div>
-
-                    <div class="stat-card bg-white rounded-lg p-6 shadow-sm border">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <p class="text-gray-600 text-sm font-medium" data-i18n="dash.stat_active_clients">Clients actifs</p>
-                                <p class="text-2xl font-bold text-gray-900 mt-2" id="active-clients-count">0</p>
-                                <div class="text-sm text-gray-500" data-i18n="dash.stat_total">Total</div>
-                            </div>
-                            <div class="p-3 rounded-full bg-slate-100">
-                                <i data-lucide="users" class="text-slate-700"></i>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="stat-card bg-white rounded-lg p-6 shadow-sm border">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <p class="text-gray-600 text-sm font-medium" data-i18n="dash.stat_products">Produits en stock</p>
-                                <p class="text-2xl font-bold text-gray-900 mt-2" id="products-count">0</p>
-                                <div class="text-sm text-gray-500" data-i18n="dash.stat_products_sub">Articles</div>
-                            </div>
-                            <div class="p-3 rounded-full bg-slate-100">
-                                <i data-lucide="package" class="text-slate-700"></i>
-                            </div>
-                        </div>
+                        <div id="pil-granularite" class="flex border border-gray-300 w-fit mb-4"></div>
+                        <div id="pil-encaisse"></div>
+                        <div id="pil-graphe" class="flex items-end gap-1 mt-5" style="height:84px"></div>
+                        <div id="pil-graphe-bornes" class="flex justify-between mt-2 text-xs text-gray-500"></div>
+                        <div id="pil-detail" class="border-t border-gray-200 mt-4 pt-4 space-y-2"></div>
                     </div>
                 </div>
 
-                <!-- Recent Activity -->
-                <div class="bg-white rounded-lg shadow-sm border">
-                    <div class="p-6 border-b">
-                        <h3 class="text-lg font-semibold" data-i18n="dash.recent_activity">Activité récente</h3>
+                <!-- Classements -->
+                <div class="flex flex-wrap gap-6">
+                    <div class="bg-white border border-gray-200" style="flex:1 1 420px;min-width:0">
+                        <div class="px-6 pt-5 pb-3 border-b border-gray-200">
+                            <h3 class="text-base font-semibold" data-i18n="dash.pil.top_retard">Plus gros encours en retard</h3>
+                            <p class="text-xs text-gray-500 mt-1" data-i18n="dash.pil.top_retard_note">Qui rappeler en priorité ce matin</p>
+                        </div>
+                        <div class="overflow-x-auto cadre-tableau"><table class="w-full"><tbody id="pil-top-retard"></tbody></table></div>
+                    </div>
+                    <div class="bg-white border border-gray-200" style="flex:1 1 420px;min-width:0">
+                        <div class="px-6 pt-5 pb-3 border-b border-gray-200">
+                            <h3 class="text-base font-semibold" data-i18n="dash.pil.top_delai">Délai moyen de paiement</h3>
+                            <p class="text-xs text-gray-500 mt-1" data-i18n="dash.pil.top_delai_note">À qui accorder des conditions, à qui demander un acompte</p>
+                        </div>
+                        <div class="overflow-x-auto cadre-tableau"><table class="w-full"><tbody id="pil-top-delai"></tbody></table></div>
+                    </div>
+                </div>
+
+                <!-- Activité récente : conservée, elle existait avant le
+                     nouveau tableau de bord et sert au quotidien. -->
+                <div class="bg-white border border-gray-200">
+                    <div class="px-6 pt-5 pb-4 border-b border-gray-200">
+                        <h3 class="text-base font-semibold" data-i18n="dash.recent_activity">Activité récente</h3>
                     </div>
                     <div id="recent-activity" class="p-6">
                         <p class="text-gray-500 text-center" data-i18n="dash.no_recent_activity">Aucune activité récente</p>
                     </div>
                 </div>
+
             </div>
         </div>
 
@@ -3212,24 +3236,252 @@ class PayloopApp {
         this.updateFormSelects();
     }
 
+    /**
+     * Tableau de bord principal.
+     *
+     * Les quatre anciennes tuiles — chiffre d'affaires, factures payées,
+     * clients, produits — disaient ce qui s'était bien passé. Elles ne
+     * disaient rien de ce qui compte ici : combien on vous doit, depuis
+     * quand, et qui appeler ce matin. Un outil de recouvrement ouvre sur la
+     * créance, pas sur le palmarès.
+     *
+     * L'activité récente reste en bas, elle se calcule depuis les données
+     * déjà chargées et fonctionne hors connexion.
+     */
     updateDashboard() {
-        // Calculate stats
-        const totalRevenue = this.data.invoices
-            .filter(inv => inv.status === 'payee')
-            .reduce((sum, inv) => sum + inv.total, 0);
-        
-        const paidInvoicesCount = this.data.invoices.filter(inv => inv.status === 'payee').length;
-        const activeClientsCount = this.data.clients.length;
-        const productsCount = this.data.products.length;
-
-        // Update dashboard stats
-        document.getElementById('total-revenue').textContent = this.formatCurrency(totalRevenue);
-        document.getElementById('paid-invoices-count').textContent = paidInvoicesCount;
-        document.getElementById('active-clients-count').textContent = activeClientsCount;
-        document.getElementById('products-count').textContent = productsCount;
-
-        // Update recent activity
         this.updateRecentActivity();
+        this.chargerPilotage();
+    }
+
+    async chargerPilotage() {
+        const stocks = document.getElementById('pil-stocks');
+        if (!stocks) return;
+
+        this.pilotagePeriode = this.pilotagePeriode || 'mois';
+        if (!this.pilotageDonnees) stocks.textContent = payloopT('dash.pil.chargement');
+
+        try {
+            const d = await apiRequest('/tableau-de-bord?periode=' + this.pilotagePeriode, { sansRedirection: true });
+            this.pilotageDonnees = d;
+            this.dessinerPilotage(d);
+        } catch (e) {
+            // Ces chiffres viennent du serveur. Hors connexion on le dit :
+            // un encours à zéro se lirait comme « plus rien à recouvrer ».
+            stocks.textContent = payloopT('dash.pil.indisponible');
+            ['pil-bande', 'pil-tranches', 'pil-relances', 'pil-encaisse', 'pil-graphe',
+             'pil-graphe-bornes', 'pil-detail', 'pil-top-retard', 'pil-top-delai', 'pil-relance-total']
+                .forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ''; });
+        }
+    }
+
+    dessinerPilotage(d) {
+        const fmt = (v) => this.formatCurrency(v);
+        const vide = (id) => { const el = document.getElementById(id); el.textContent = ''; return el; };
+
+        // --- les trois chiffres à date --------------------------------------
+        const stocks = vide('pil-stocks');
+        const carte = (libelle, valeur, note, bordure) => {
+            const el = document.createElement('div');
+            el.className = 'bg-white border border-gray-200 p-6';
+            el.style.cssText = 'flex:1 1 300px;min-width:0' + (bordure ? ';border-left:3px solid ' + bordure : '');
+            const l = document.createElement('p');
+            l.className = 'text-sm text-gray-600 font-medium';
+            l.textContent = libelle;
+            const v = document.createElement('p');
+            v.className = 'mt-2 text-3xl font-bold tracking-tight';
+            if (bordure) v.style.color = bordure;
+            v.textContent = valeur;
+            const n = document.createElement('p');
+            n.className = 'mt-1 text-xs text-gray-500';
+            n.textContent = note;
+            el.append(l, v, n);
+            return el;
+        };
+
+        const part = Number(d.a_date.encours) > 0
+            ? Math.round((Number(d.a_date.en_retard) / Number(d.a_date.encours)) * 100) : 0;
+
+        stocks.appendChild(carte(payloopT('dash.pil.encours'), fmt(d.a_date.encours),
+            payloopTF('dash.pil.encours_note', d.a_date.factures_ouvertes)));
+        stocks.appendChild(carte(payloopT('dash.pil.en_retard'), fmt(d.a_date.en_retard),
+            payloopTF('dash.pil.en_retard_note', d.a_date.factures_en_retard, part),
+            Number(d.a_date.en_retard) > 0 ? '#a32e2a' : null));
+        stocks.appendChild(carte(payloopT('dash.pil.clients'), String(d.a_date.clients_en_retard),
+            payloopTF('dash.pil.clients_note', d.a_date.clients_concernes)));
+
+        // --- la bande et les tranches ----------------------------------------
+        const total = Number(d.a_date.encours) || 0;
+        const parCle = Object.fromEntries(d.a_date.balance_agee.map(b => [b.tranche, b]));
+        const bande = vide('pil-bande');
+        const tranches = vide('pil-tranches');
+
+        for (const t of PayloopApp.TRANCHES) {
+            const b = parCle[t.cle] || { montant: 0, factures: 0 };
+            const montant = Number(b.montant) || 0;
+            const pc = total > 0 ? (montant / total) * 100 : 0;
+
+            if (pc > 0) {
+                const seg = document.createElement('span');
+                seg.style.cssText = 'width:' + pc.toFixed(1) + '%;background:' + t.couleur;
+                seg.title = payloopT(t.i18n) + ' — ' + fmt(montant);
+                bande.appendChild(seg);
+            }
+
+            const col = document.createElement('div');
+            col.style.cssText = 'flex:1 1 170px;min-width:0;border-top:3px solid ' + t.couleur + ';padding-top:12px';
+            const l = document.createElement('div');
+            l.className = 'text-xs font-medium';
+            l.style.color = (t.cle === 'j90_plus' && montant > 0) ? '#a32e2a' : '#5c6166';
+            l.textContent = payloopT(t.i18n);
+            const v = document.createElement('div');
+            v.className = 'mt-2 text-xl font-bold tracking-tight';
+            if (t.cle === 'j90_plus' && montant > 0) v.style.color = '#a32e2a';
+            v.textContent = fmt(montant);
+            const n = document.createElement('div');
+            n.className = 'mt-1 text-xs text-gray-500';
+            n.textContent = payloopTF('dash.revue.n_factures', b.factures);
+            col.append(l, v, n);
+            tranches.appendChild(col);
+        }
+        if (total === 0) {
+            const rien = document.createElement('span');
+            rien.style.cssText = 'width:100%;background:#f0f0ed';
+            bande.appendChild(rien);
+        }
+
+        // --- à relancer --------------------------------------------------------
+        document.getElementById('pil-relance-total').textContent =
+            payloopTF('dash.pil.relance_total', d.a_relancer.factures.length, fmt(d.a_relancer.total));
+
+        const corps = vide('pil-relances');
+        if (d.a_relancer.factures.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 4;
+            td.className = 'px-6 py-8 text-center text-gray-500 text-sm';
+            td.textContent = payloopT('dash.pil.rien_a_relancer');
+            tr.appendChild(td);
+            corps.appendChild(tr);
+        } else {
+            for (const f of d.a_relancer.factures.slice(0, 8)) {
+                const tr = document.createElement('tr');
+                tr.className = 'border-b border-gray-100';
+                const td = (texte, cls, couleur) => {
+                    const e = document.createElement('td');
+                    e.className = cls;
+                    if (couleur) e.style.color = couleur;
+                    e.textContent = texte;
+                    return e;
+                };
+                const teinte = f.jours_retard > 90 ? '#a32e2a' : f.jours_retard > 30 ? '#c06a35' : '#b07d0a';
+                tr.appendChild(td(f.client, 'px-6 py-3 text-sm font-medium'));
+                tr.appendChild(td(f.numero, 'px-3 py-3 text-sm text-gray-600'));
+                tr.appendChild(td(fmt(f.montant), 'px-3 py-3 text-sm text-right font-semibold'));
+                tr.appendChild(td(payloopTF('dash.revue.jours', f.jours_retard),
+                    'px-6 py-3 text-sm text-right font-semibold', teinte));
+                corps.appendChild(tr);
+            }
+        }
+
+        // --- encaissements -----------------------------------------------------
+        const sel = vide('pil-granularite');
+        for (const g of ['mois', 'semaine', 'jour']) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'px-3 py-2 text-xs font-medium ' +
+                (g === this.pilotagePeriode ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 hover:bg-gray-50') +
+                (g !== 'mois' ? ' border-l border-gray-300' : '');
+            b.textContent = payloopT('dash.revue.gran_' + g);
+            b.addEventListener('click', () => { this.pilotagePeriode = g; this.chargerPilotage(); });
+            sel.appendChild(b);
+        }
+
+        const enc = vide('pil-encaisse');
+        const gros = document.createElement('div');
+        gros.className = 'text-3xl font-bold tracking-tight';
+        gros.style.color = '#0f9d6b';
+        gros.textContent = fmt(d.periode.encaisse);
+        const sous = document.createElement('div');
+        sous.className = 'mt-1 text-xs text-gray-500';
+        sous.textContent = payloopTF('dash.pil.encaisse_note', d.periode.nombre_reglements);
+        enc.append(gros, sous);
+
+        const HAUTEUR = 68;
+        const max = Math.max(1, ...d.historique.map(h => Number(h.encaisse) || 0));
+        const graphe = vide('pil-graphe');
+        d.historique.forEach((h, i) => {
+            const v = Number(h.encaisse) || 0;
+            const barre = document.createElement('div');
+            barre.style.cssText = 'flex:1;height:' + Math.max(2, Math.round((v / max) * HAUTEUR)) + 'px;background:' +
+                                  (i === d.historique.length - 1 ? '#0f9d6b' : '#e3e5e3');
+            barre.title = this.moisCourt(h.mois) + ' — ' + fmt(v);
+            graphe.appendChild(barre);
+        });
+        const bornes = vide('pil-graphe-bornes');
+        const b1 = document.createElement('span'); b1.textContent = this.moisCourt(d.historique[0].mois);
+        const b2 = document.createElement('span'); b2.textContent = this.moisCourt(d.historique[11].mois);
+        bornes.append(b1, b2);
+
+        const detail = vide('pil-detail');
+        for (const [cle, valeur] of [
+            ['dash.pil.aujourdhui', d.periode.encaisse_aujourdhui],
+            ['dash.pil.cette_semaine', d.periode.encaisse_semaine],
+            ['dash.pil.facture_periode', d.periode.facture]
+        ]) {
+            const l = document.createElement('div');
+            l.className = 'flex justify-between text-sm';
+            const g = document.createElement('span'); g.className = 'text-gray-600'; g.textContent = payloopT(cle);
+            const v = document.createElement('span'); v.className = 'font-semibold'; v.textContent = fmt(valeur);
+            l.append(g, v);
+            detail.appendChild(l);
+        }
+
+        // --- classements --------------------------------------------------------
+        const rangee = (corps, cellules) => {
+            const tr = document.createElement('tr');
+            tr.className = 'border-b border-gray-100';
+            for (const [texte, cls, couleur] of cellules) {
+                const td = document.createElement('td');
+                td.className = cls;
+                if (couleur) td.style.color = couleur;
+                td.textContent = texte;
+                tr.appendChild(td);
+            }
+            corps.appendChild(tr);
+        };
+        const aucun = (corps, colonnes, cle) => {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = colonnes;
+            td.className = 'px-6 py-8 text-center text-gray-500 text-sm';
+            td.textContent = payloopT(cle);
+            tr.appendChild(td);
+            corps.appendChild(tr);
+        };
+
+        const retard = vide('pil-top-retard');
+        if (d.classements.encours_en_retard.length === 0) aucun(retard, 4, 'dash.pil.aucun_retard');
+        else for (const c of d.classements.encours_en_retard) {
+            rangee(retard, [
+                [c.nom, 'px-6 py-3 text-sm font-medium'],
+                [payloopTF('dash.revue.n_factures', c.factures), 'px-2 py-3 text-xs text-gray-500 text-right'],
+                [payloopTF('dash.revue.jours', c.retard_max), 'px-2 py-3 text-xs text-right',
+                 c.retard_max > 90 ? '#a32e2a' : '#c06a35'],
+                [fmt(c.montant), 'px-6 py-3 text-sm text-right font-semibold']
+            ]);
+        }
+
+        const delai = vide('pil-top-delai');
+        const meilleurs = d.classements.meilleurs_payeurs;
+        if (meilleurs.length === 0) aucun(delai, 3, 'dash.revue.comportement_vide');
+        else for (const c of meilleurs) {
+            rangee(delai, [
+                [c.nom, 'px-6 py-3 text-sm font-medium'],
+                [payloopTF('dash.revue.n_factures', c.factures_reglees), 'px-2 py-3 text-xs text-gray-500 text-right'],
+                [payloopTF('dash.revue.jours', c.delai_moyen), 'px-6 py-3 text-sm text-right font-semibold',
+                 c.delai_moyen > 30 ? '#a32e2a' : '#0f9d6b']
+            ]);
+        }
     }
     updateRecentActivity() {
         const container = document.getElementById('recent-activity');
