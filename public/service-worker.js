@@ -65,15 +65,12 @@
 // liste du précache : un utilisateur qui clique sur son lien d'activation sans
 // réseau verra la page, qui lui dira que le serveur est injoignable, plutôt
 // qu'une erreur de navigateur.
-// Étape 22 : comptes collaborateurs — section « Collaborateurs » dans la fiche
-// entreprise, et nouvelle page invitation.html où l'invité choisit son mot de
-// passe. i18n-dashboard.js gagne 33 clés et est servi depuis le cache en
-// priorité : sans cette incrémentation, les navigateurs déjà venus afficheraient
-// les noms de clés bruts (« dash.team.retirer ») à la place des textes.
-// invitation.html rejoint le précache pour la même raison qu'activer.html : un
-// collaborateur qui ouvre son lien sans réseau doit lire que le serveur est
-// injoignable, pas une erreur de navigateur.
-const CACHE_NAME = 'payloop-shell-v32';
+// Étape 23 : écran « Revue du recouvrement » — balance âgée, délai moyen
+// d'encaissement, taux de recouvrement, comportement de paiement par client,
+// et export Excel. i18n-dashboard.js gagne 54 clés : sans cette
+// incrémentation, les navigateurs déjà venus afficheraient les noms de clés
+// bruts à la place des textes.
+const CACHE_NAME = 'payloop-shell-v33';
 
 // Fichiers indispensables pour que l'appli s'affiche même sans réseau.
 const PRECACHE_URLS = [

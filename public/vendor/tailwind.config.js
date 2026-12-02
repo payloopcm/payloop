@@ -17,9 +17,24 @@ const ENCRE = {
 };
 
 module.exports = {
+  // Chemins relatifs à ce fichier : la configuration doit se recompiler
+  // depuis n'importe quelle machine. Elle contenait des chemins absolus d'une
+  // seule, si bien qu'une recompilation ailleurs n'aurait trouvé aucun
+  // fichier et produit une feuille vide.
+  //
+  // Les chemins se résolvent depuis le dossier où la commande est lancée,
+  // et non depuis ce fichier : la recompilation se fait donc depuis
+  // « public ». Ils étaient auparavant absolus et propres à une seule
+  // machine — une recompilation ailleurs n'aurait trouvé aucun fichier et
+  // produit une feuille vide.
+  //
+  // À relancer après toute modification du balisage, sinon les classes
+  // ajoutées depuis n'existent pas dans la feuille et ne dessinent rien.
+  // Depuis le dossier public :
+  //   npx tailwindcss@3.4.17 -c vendor/tailwind.config.js -i vendor/entree.css -o vendor/tailwind.css --minify
   content: [
-    '/home/claude/payloop-repo/public/*.html',
-    '/home/claude/payloop-repo/public/*.js'
+    './*.html',
+    './*.js'
   ],
   theme: {
     extend: {},

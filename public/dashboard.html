@@ -232,6 +232,10 @@
             <i data-lucide="trending-up" class="mr-3"></i>
             <span data-i18n="dash.nav.reports">Rapports</span>
         </div>
+        <div data-view="revue" class="sidebar-item flex items-center px-6 py-3 cursor-pointer transition-all hover:bg-gray-800">
+            <i data-lucide="gauge" class="mr-3"></i>
+            <span data-i18n="dash.nav.revue">Revue recouvrement</span>
+        </div>
 
         <!-- Mon entreprise : ouvre la fiche entreprise (modale "Mes paramètres").
              Pas de data-view ici : ce n'est pas une vue, donc showView() ne doit
@@ -901,6 +905,82 @@
                         </button>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- ================================================================
+             Revue du recouvrement
+
+             L'écran du vendredi : ce qu'on doit, depuis combien de temps, et
+             qui paie mal. Les chiffres viennent d'un seul appel calculé en
+             base, pas d'additions faites dans le navigateur.
+             ================================================================ -->
+        <div id="revue-view" class="view">
+            <div class="space-y-6">
+
+                <div class="flex flex-wrap gap-4 items-end justify-between border-b border-gray-200 pb-4">
+                    <div>
+                        <h2 class="text-2xl font-bold" data-i18n="dash.revue.heading">Revue du recouvrement</h2>
+                        <p class="text-sm text-gray-500 mt-1" data-i18n="dash.revue.sous_titre">Ce qu'on vous doit, depuis combien de temps, et comment vos clients paient.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 items-center">
+                        <div class="flex border border-gray-300">
+                            <button type="button" onclick="app.deplacerPeriodeRevue(-1)" class="px-3 py-2 hover:bg-gray-50" aria-label="Période précédente">
+                                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                            </button>
+                            <span id="revue-periode-libelle" class="px-4 py-2 text-sm font-semibold self-center whitespace-nowrap"></span>
+                            <button type="button" onclick="app.deplacerPeriodeRevue(1)" class="px-3 py-2 hover:bg-gray-50" aria-label="Période suivante">
+                                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                        <div id="revue-granularite" class="flex border border-gray-300"></div>
+                        <button type="button" onclick="app.exporterRevue()" class="px-4 py-2 border border-gray-300 text-sm font-medium hover:bg-gray-50" data-i18n="dash.revue.exporter">Exporter</button>
+                    </div>
+                </div>
+
+                <div id="revue-indicateurs" class="flex flex-wrap gap-4"></div>
+
+                <div class="bg-white border border-gray-200 p-6">
+                    <div class="flex flex-wrap gap-3 items-baseline justify-between mb-5">
+                        <h3 class="text-base font-semibold" data-i18n="dash.revue.balance_agee">Balance âgée</h3>
+                        <span class="text-xs text-gray-500" data-i18n="dash.revue.balance_note">Encours ouvert au jour d'aujourd'hui, par ancienneté d'échéance</span>
+                    </div>
+                    <div id="revue-balance" class="space-y-3"></div>
+                    <div id="revue-balance-pied" class="mt-5 border-t border-gray-200 pt-4"></div>
+                </div>
+
+                <div class="bg-white border border-gray-200 p-6">
+                    <div class="flex flex-wrap gap-3 items-baseline justify-between mb-5">
+                        <h3 class="text-base font-semibold" data-i18n="dash.revue.encaissements">Encaissements sur douze mois</h3>
+                        <span id="revue-graphe-unite" class="text-xs text-gray-500"></span>
+                    </div>
+                    <div id="revue-graphe" class="flex items-end gap-2" style="height: 150px"></div>
+                    <div id="revue-graphe-mois" class="flex gap-2 mt-2"></div>
+                </div>
+
+                <div class="bg-white border border-gray-200">
+                    <div class="flex flex-wrap gap-3 items-baseline justify-between px-6 pt-5 pb-4 border-b border-gray-200">
+                        <div>
+                            <h3 class="text-base font-semibold" data-i18n="dash.revue.comportement">Comportement de paiement par client</h3>
+                            <p class="text-xs text-gray-500 mt-1" data-i18n="dash.revue.comportement_note">Délai moyen constaté sur les factures réglées. À partir de deux factures soldées.</p>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto cadre-tableau">
+                        <table class="w-full">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500" data-i18n="dash.revue.col_client">Client</th>
+                                    <th class="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500" data-i18n="dash.revue.col_delai">Délai moyen</th>
+                                    <th class="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500" data-i18n="dash.revue.col_reglees">Factures réglées</th>
+                                    <th class="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500" data-i18n="dash.revue.col_encours">Encours</th>
+                                    <th class="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500" data-i18n="dash.revue.col_retard">Dont en retard</th>
+                                </tr>
+                            </thead>
+                            <tbody id="revue-comportement"></tbody>
+                        </table>
+                    </div>
+                </div>
+
             </div>
         </div>
     </div>
@@ -3110,7 +3190,8 @@ class PayloopApp {
             'payments': payloopT('dash.title.payments'),
             'migration': payloopT('dash.title.migration'),
             'taxes': payloopT('dash.title.taxes'),
-            'reports': payloopT('dash.title.reports')
+            'reports': payloopT('dash.title.reports'),
+            'revue': payloopT('dash.title.revue')
         };
         document.getElementById('page-title').textContent = titles[viewName] || payloopT('dash.title.dashboard');
 
@@ -3532,8 +3613,325 @@ class PayloopApp {
         });
     }
 
+    // ===================================================================
+    // REVUE DU RECOUVREMENT
+    //
+    // Tous les chiffres viennent d'un seul appel, calculé en base. Rien n'est
+    // additionné ici : le navigateur n'a pas à refaire la comptabilité, et
+    // une balance âgée sur dix mille factures ne tiendrait pas en mémoire.
+    // ===================================================================
+
+    /** Tranches de la balance âgée : intitulé, couleur, ordre d'ancienneté. */
+    static get TRANCHES() {
+        return [
+            { cle: 'non_echu', i18n: 'dash.revue.tr_non_echu', couleur: '#b9c0c6' },
+            { cle: 'j1_30',    i18n: 'dash.revue.tr_1_30',     couleur: '#e8c37a' },
+            { cle: 'j31_60',   i18n: 'dash.revue.tr_31_60',    couleur: '#d99a4e' },
+            { cle: 'j61_90',   i18n: 'dash.revue.tr_61_90',    couleur: '#c06a35' },
+            { cle: 'j90_plus', i18n: 'dash.revue.tr_90_plus',  couleur: '#a32e2a' }
+        ];
+    }
+
+    async chargerRevue() {
+        const zone = document.getElementById('revue-indicateurs');
+        if (!zone) return;
+
+        this.revuePeriode = this.revuePeriode || { granularite: 'mois', date: new Date().toISOString().slice(0, 10) };
+        zone.textContent = payloopT('dash.revue.chargement');
+
+        try {
+            const d = await apiRequest(
+                '/tableau-de-bord?periode=' + this.revuePeriode.granularite + '&date=' + this.revuePeriode.date,
+                { sansRedirection: true }
+            );
+            this.revueDonnees = d;
+            this.dessinerRevue(d);
+        } catch (e) {
+            // Ces chiffres se calculent en base : hors connexion, il n'y a
+            // rien à afficher, et une page vide se lirait comme « vous n'avez
+            // plus d'impayés ».
+            zone.textContent = payloopT('dash.revue.indisponible');
+            ['revue-balance', 'revue-graphe', 'revue-graphe-mois', 'revue-comportement', 'revue-balance-pied']
+                .forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ''; });
+        }
+    }
+
+    dessinerRevue(d) {
+        const fmt = (v) => this.formatCurrency(v);
+
+        // --- sélecteur de granularité et libellé de période ---------------
+        const sel = document.getElementById('revue-granularite');
+        sel.textContent = '';
+        for (const g of ['jour', 'semaine', 'mois']) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'px-4 py-2 text-sm font-medium ' +
+                (g === this.revuePeriode.granularite ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 hover:bg-gray-50') +
+                (g !== 'jour' ? ' border-l border-gray-300' : '');
+            b.textContent = payloopT('dash.revue.gran_' + g);
+            b.addEventListener('click', () => {
+                this.revuePeriode.granularite = g;
+                this.chargerRevue();
+            });
+            sel.appendChild(b);
+        }
+        document.getElementById('revue-periode-libelle').textContent = this.libellePeriode(d.periode);
+
+        // --- indicateurs ---------------------------------------------------
+        const tuile = (libelle, valeur, note, couleur) => {
+            const el = document.createElement('div');
+            el.className = 'flex-1 min-w-0 bg-white border border-gray-200 p-5';
+            el.style.flexBasis = '240px';
+            const l = document.createElement('div');
+            l.className = 'text-xs text-gray-600 font-medium';
+            l.textContent = libelle;
+            const v = document.createElement('div');
+            v.className = 'mt-2 text-3xl font-bold tracking-tight';
+            if (couleur) v.style.color = couleur;
+            v.textContent = valeur;
+            const n = document.createElement('div');
+            n.className = 'mt-1 text-xs text-gray-500';
+            n.textContent = note;
+            el.append(l, v, n);
+            return el;
+        };
+
+        const ind = document.getElementById('revue-indicateurs');
+        ind.textContent = '';
+        ind.appendChild(tuile(
+            payloopT('dash.revue.kpi_delai'),
+            d.delai_encaissement_jours === null ? '—' : payloopTF('dash.revue.jours', d.delai_encaissement_jours),
+            d.delai_encaissement_jours === null ? payloopT('dash.revue.kpi_delai_vide') : payloopT('dash.revue.kpi_delai_note')));
+        ind.appendChild(tuile(
+            payloopT('dash.revue.kpi_taux'),
+            d.periode.taux_recouvrement === null ? '—' : d.periode.taux_recouvrement + ' %',
+            payloopTF('dash.revue.kpi_taux_note', fmt(d.periode.encaisse), fmt(d.periode.facture))));
+        ind.appendChild(tuile(
+            payloopT('dash.revue.kpi_encours'),
+            fmt(d.a_date.encours),
+            payloopTF('dash.revue.kpi_encours_note', fmt(d.a_date.en_retard))));
+        ind.appendChild(tuile(
+            payloopT('dash.revue.kpi_retard'),
+            String(d.a_date.factures_en_retard),
+            payloopTF('dash.revue.kpi_retard_note', d.a_date.clients_en_retard),
+            d.a_date.factures_en_retard > 0 ? '#a32e2a' : null));
+
+        // --- balance âgée ---------------------------------------------------
+        const total = Number(d.a_date.encours) || 0;
+        const bal = document.getElementById('revue-balance');
+        bal.textContent = '';
+        const parCle = Object.fromEntries(d.a_date.balance_agee.map(b => [b.tranche, b]));
+
+        for (const t of PayloopApp.TRANCHES) {
+            const b = parCle[t.cle] || { montant: 0, factures: 0 };
+            const montant = Number(b.montant) || 0;
+            const part = total > 0 ? (montant / total) * 100 : 0;
+
+            const ligne = document.createElement('div');
+            ligne.className = 'flex flex-wrap items-center gap-3';
+
+            const nom = document.createElement('span');
+            nom.className = 'text-sm text-gray-600';
+            nom.style.flex = '0 0 150px';
+            if (t.cle === 'j90_plus' && montant > 0) { nom.style.color = '#a32e2a'; nom.style.fontWeight = '600'; }
+            nom.textContent = payloopT(t.i18n);
+
+            const piste = document.createElement('span');
+            piste.className = 'block relative';
+            piste.style.cssText = 'flex:999 1 200px;min-width:0;height:22px;background:#f3f3f0';
+            const barre = document.createElement('span');
+            barre.style.cssText = 'position:absolute;left:0;top:0;bottom:0;width:' + part.toFixed(1) + '%;background:' + t.couleur;
+            piste.appendChild(barre);
+
+            const val = document.createElement('span');
+            val.className = 'text-sm font-semibold text-right';
+            val.style.flex = '0 0 130px';
+            if (t.cle === 'j90_plus' && montant > 0) val.style.color = '#a32e2a';
+            val.textContent = fmt(montant);
+
+            const nb = document.createElement('span');
+            nb.className = 'text-xs text-gray-500 text-right';
+            nb.style.flex = '0 0 80px';
+            nb.textContent = payloopTF('dash.revue.n_factures', b.factures);
+
+            ligne.append(nom, piste, val, nb);
+            bal.appendChild(ligne);
+        }
+
+        // Au-delà de 90 jours, la relance ne suffit plus : c'est le seuil où
+        // la voie judiciaire devient réaliste. Le dire explicitement évite
+        // que ces factures restent dans la liste des relances pour toujours.
+        const pied = document.getElementById('revue-balance-pied');
+        pied.textContent = '';
+        const vieilles = parCle.j90_plus || { montant: 0, factures: 0 };
+        const p = document.createElement('p');
+        p.className = 'text-xs text-gray-600 leading-relaxed';
+        p.textContent = Number(vieilles.montant) > 0
+            ? payloopTF('dash.revue.alerte_90', vieilles.factures, fmt(vieilles.montant))
+            : payloopT('dash.revue.aucune_90');
+        pied.appendChild(p);
+
+        // --- encaissements sur douze mois ------------------------------------
+        const max = Math.max(1, ...d.historique.map(h => Number(h.encaisse) || 0));
+        const graphe = document.getElementById('revue-graphe');
+        const mois = document.getElementById('revue-graphe-mois');
+        graphe.textContent = '';
+        mois.textContent = '';
+        document.getElementById('revue-graphe-unite').textContent = payloopT('dash.revue.unite_fcfa');
+
+        // La barre est dimensionnée en pixels sur la hauteur disponible une
+        // fois l'étiquette déduite. En pourcentage de la colonne entière, la
+        // plus haute occupait les 150 px et poussait son chiffre hors du
+        // cadre : on lisait des nombres flottant au-dessus de rien.
+        const HAUTEUR_UTILE = 132;
+
+        d.historique.forEach((h, i) => {
+            const v = Number(h.encaisse) || 0;
+            const dernier = i === d.historique.length - 1;
+
+            const col = document.createElement('div');
+            col.className = 'flex flex-col justify-end';
+            col.style.cssText = 'flex:1;height:100%';
+            col.title = fmt(v);
+
+            const etiquette = document.createElement('span');
+            etiquette.className = 'text-center';
+            etiquette.style.cssText = 'font-size:10px;margin-bottom:4px;color:' + (dernier ? '#14181c' : '#8b9196') +
+                                      (dernier ? ';font-weight:600' : '');
+            etiquette.textContent = v > 0 ? Math.round(v / 1000).toLocaleString('fr-FR') : '';
+
+            const barre = document.createElement('span');
+            barre.style.cssText = 'display:block;height:' + Math.max(2, Math.round((v / max) * HAUTEUR_UTILE)) +
+                                  'px;background:' + (dernier ? '#0f9d6b' : '#c4c9c5');
+
+            col.append(etiquette, barre);
+            graphe.appendChild(col);
+
+            const m = document.createElement('span');
+            m.className = 'text-center';
+            m.style.cssText = 'flex:1;font-size:11px;color:' + (dernier ? '#14181c' : '#6b7176') + (dernier ? ';font-weight:600' : '');
+            m.textContent = this.moisCourt(h.mois);
+            mois.appendChild(m);
+        });
+
+        // --- comportement de paiement ----------------------------------------
+        const corps = document.getElementById('revue-comportement');
+        corps.textContent = '';
+        const lignes = d.classements.delais_les_plus_longs;
+
+        if (lignes.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 5;
+            td.className = 'px-6 py-8 text-center text-gray-500 text-sm';
+            td.textContent = payloopT('dash.revue.comportement_vide');
+            tr.appendChild(td);
+            corps.appendChild(tr);
+            return;
+        }
+
+        for (const c of lignes) {
+            const tr = document.createElement('tr');
+            tr.className = 'border-b border-gray-100';
+
+            const cellule = (texte, classes, couleur) => {
+                const td = document.createElement('td');
+                td.className = classes;
+                if (couleur) td.style.color = couleur;
+                td.textContent = texte;
+                return td;
+            };
+
+            const lent = c.delai_moyen > 30;
+            tr.appendChild(cellule(c.nom, 'px-6 py-3 text-sm font-medium'));
+            tr.appendChild(cellule(payloopTF('dash.revue.jours', c.delai_moyen),
+                'px-3 py-3 text-sm text-right font-semibold', lent ? '#a32e2a' : '#0f9d6b'));
+            tr.appendChild(cellule(String(c.factures_reglees), 'px-3 py-3 text-sm text-right text-gray-600'));
+            tr.appendChild(cellule(fmt(c.encours), 'px-3 py-3 text-sm text-right'));
+            tr.appendChild(cellule(c.en_retard > 0 ? fmt(c.en_retard) : '—',
+                'px-6 py-3 text-sm text-right font-semibold', c.en_retard > 0 ? '#a32e2a' : '#6b7176'));
+            corps.appendChild(tr);
+        }
+    }
+
+    libellePeriode(periode) {
+        const debut = new Date(periode.debut + 'T12:00:00');
+        const langue = getPayloopLang() === 'en' ? 'en-GB' : 'fr-FR';
+        if (periode.granularite === 'mois') {
+            const t = debut.toLocaleDateString(langue, { month: 'long', year: 'numeric' });
+            return t.charAt(0).toUpperCase() + t.slice(1);
+        }
+        if (periode.granularite === 'jour') {
+            return debut.toLocaleDateString(langue, { day: 'numeric', month: 'long', year: 'numeric' });
+        }
+        const fin = new Date(periode.fin + 'T12:00:00');
+        return debut.toLocaleDateString(langue, { day: 'numeric', month: 'short' }) + ' – ' +
+               fin.toLocaleDateString(langue, { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    moisCourt(aaaaMm) {
+        const d = new Date(aaaaMm + '-15T12:00:00');
+        return d.toLocaleDateString(getPayloopLang() === 'en' ? 'en-GB' : 'fr-FR', { month: 'short' });
+    }
+
+    /** Recule ou avance d'une période entière. */
+    deplacerPeriodeRevue(sens) {
+        const d = new Date(this.revuePeriode.date + 'T12:00:00');
+        if (this.revuePeriode.granularite === 'jour') d.setDate(d.getDate() + sens);
+        else if (this.revuePeriode.granularite === 'semaine') d.setDate(d.getDate() + 7 * sens);
+        else d.setMonth(d.getMonth() + sens);
+        this.revuePeriode.date = d.toISOString().slice(0, 10);
+        this.chargerRevue();
+    }
+
+    /**
+     * Export Excel de la revue.
+     *
+     * Le patron d'Autorent travaille dans Excel et y restera : un écran qu'on
+     * ne peut pas sortir de l'application ne remplacera jamais sa feuille.
+     */
+    exporterRevue() {
+        const d = this.revueDonnees;
+        if (!d) return;
+        if (typeof XLSX === 'undefined') {
+            this.showNotification(payloopT('dash.revue.export_indisponible'), 'error');
+            return;
+        }
+
+        const classeur = XLSX.utils.book_new();
+
+        const balance = [[payloopT('dash.revue.col_tranche'), payloopT('dash.revue.col_montant'), payloopT('dash.revue.col_nb')]];
+        const parCle = Object.fromEntries(d.a_date.balance_agee.map(b => [b.tranche, b]));
+        for (const t of PayloopApp.TRANCHES) {
+            const b = parCle[t.cle] || { montant: 0, factures: 0 };
+            balance.push([payloopT(t.i18n), Number(b.montant) || 0, b.factures]);
+        }
+        balance.push([payloopT('dash.revue.total'), Number(d.a_date.encours) || 0, d.a_date.factures_ouvertes]);
+        XLSX.utils.book_append_sheet(classeur, XLSX.utils.aoa_to_sheet(balance), payloopT('dash.revue.onglet_balance'));
+
+        const comportement = [[
+            payloopT('dash.revue.col_client'), payloopT('dash.revue.col_delai'),
+            payloopT('dash.revue.col_reglees'), payloopT('dash.revue.col_encours'), payloopT('dash.revue.col_retard')
+        ]];
+        for (const c of d.classements.delais_les_plus_longs) {
+            comportement.push([c.nom, c.delai_moyen, c.factures_reglees, Number(c.encours) || 0, Number(c.en_retard) || 0]);
+        }
+        XLSX.utils.book_append_sheet(classeur, XLSX.utils.aoa_to_sheet(comportement), payloopT('dash.revue.onglet_clients'));
+
+        const relances = [[
+            payloopT('dash.revue.col_facture'), payloopT('dash.revue.col_client'),
+            payloopT('dash.revue.col_montant'), payloopT('dash.revue.col_retard_jours'), payloopT('dash.revue.col_echeance')
+        ]];
+        for (const f of d.a_relancer.factures) {
+            relances.push([f.numero, f.client, Number(f.montant) || 0, f.jours_retard, f.date_echeance]);
+        }
+        XLSX.utils.book_append_sheet(classeur, XLSX.utils.aoa_to_sheet(relances), payloopT('dash.revue.onglet_relances'));
+
+        XLSX.writeFile(classeur, 'payloop-recouvrement-' + d.periode.debut + '.xlsx');
+    }
+
     updateViewContent(viewName) {
-        // View-specific updates can be added here
+        if (viewName === 'revue') this.chargerRevue();
         if (viewName === 'reports') {
             this.updateReports();
         } else if (viewName === 'inventory') {
@@ -5006,7 +5404,8 @@ window.payloopOnLangChange = function (lang) {
             'payments': payloopT('dash.title.payments'),
             'migration': payloopT('dash.title.migration'),
             'taxes': payloopT('dash.title.taxes'),
-            'reports': payloopT('dash.title.reports')
+            'reports': payloopT('dash.title.reports'),
+            'revue': payloopT('dash.title.revue')
         };
         titleEl.textContent = titles[app.currentView] || payloopT('dash.title.dashboard');
     }
