@@ -70,7 +70,7 @@
 // et export Excel. i18n-dashboard.js gagne 54 clés : sans cette
 // incrémentation, les navigateurs déjà venus afficheraient les noms de clés
 // bruts à la place des textes.
-const CACHE_NAME = 'payloop-shell-v34';
+const CACHE_NAME = 'payloop-shell-v35';
 
 // Fichiers indispensables pour que l'appli s'affiche même sans réseau.
 const PRECACHE_URLS = [
